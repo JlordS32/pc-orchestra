@@ -65,6 +65,17 @@ pub(crate) fn tidy(file: &str) -> String {
     letters.next().map_or(String::new(), |first| first.to_uppercase().chain(letters).collect())
 }
 
+const EXTRA_LETTERS: &str = "ıŁłŒœŠšŸŽž–—‘’‚“”„•…™";
+
+fn is_readable(name: &str) -> bool {
+    let drawable = |letter| matches!(letter, ' '..='~' | '\u{a0}'..='ÿ') || EXTRA_LETTERS.contains(letter);
+    !name.is_empty() && name.chars().all(drawable)
+}
+
+pub(crate) fn readable<const COUNT: usize>(names: [String; COUNT]) -> String {
+    names.into_iter().find(|name| is_readable(name)).unwrap_or_else(|| "App".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -74,5 +85,14 @@ mod tests {
         assert_eq!(tidy("steam.exe"), "Steam");
         assert_eq!(tidy("node"), "Node");
         assert_eq!(tidy(""), "");
+    }
+
+    #[test]
+    fn names_the_font_cannot_draw_are_replaced() {
+        let pick = |names: [&str; 2]| readable(names.map(str::to_string));
+        assert_eq!(pick(["Éditeur™", "Editor"]), "Éditeur™");
+        assert_eq!(pick(["微信", "WeChat"]), "WeChat");
+        assert_eq!(pick(["Яндекс", "微信"]), "App");
+        assert_eq!(pick(["", "Steam"]), "Steam");
     }
 }

@@ -5,7 +5,8 @@ use std::fs::File;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{BufRead, BufReader};
 use std::os::fd::{FromRawFd, OwnedFd};
-use std::process::{Child, Command, Stdio};
+use std::os::unix::process::CommandExt;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 use sysinfo::{Disks, Networks, System};
@@ -27,7 +28,6 @@ pub struct Meter {
     adapters: Counters<u64>,
     connections: Counters<u32>,
     processes: Processes,
-    nettop: Option<Child>,
     names: HashMap<u32, String>,
     traffic: Traffic,
     readings: u32,
@@ -45,12 +45,12 @@ impl Meter {
             disk_speed: 0.0,
             adapters: Counters::new(),
             connections: Counters::new(),
-            nettop: start_nettop(processes.clone()),
             processes,
             names: HashMap::new(),
             traffic: Traffic::default(),
             readings: 0,
         };
+        start_nettop(meter.processes.clone());
         meter.read();
         meter
     }
@@ -95,30 +95,23 @@ impl Meter {
     }
 }
 
-impl Drop for Meter {
-    fn drop(&mut self) {
-        if let Some(nettop) = &mut self.nettop {
-            _ = nettop.kill();
-            _ = nettop.wait();
-        }
-    }
-}
-
 fn key(name: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
     name.hash(&mut hasher);
     hasher.finish()
 }
 
-fn start_nettop(processes: Processes) -> Option<Child> {
+fn start_nettop(processes: Processes) -> Option<()> {
     let (ours, theirs) = open_terminal()?;
-    let nettop = Command::new("/usr/bin/nettop")
+    let mut nettop = Command::new("/usr/bin/nettop");
+    nettop
         .args(["-P", "-x", "-L", "0", "-s", "1", "-t", "external", "-J", "bytes_in,bytes_out"])
         .stdin(Stdio::null())
         .stdout(theirs)
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
+        .stderr(Stdio::null());
+    unsafe { nettop.pre_exec(take_terminal) };
+    nettop.spawn().ok()?;
+    drop(nettop);
     std::thread::spawn(move || {
         let mut listed = HashSet::new();
         for line in BufReader::new(ours).lines().map_while(Result::ok) {
@@ -132,7 +125,16 @@ fn start_nettop(processes: Processes) -> Option<Child> {
             }
         }
     });
-    Some(nettop)
+    Some(())
+}
+
+fn take_terminal() -> std::io::Result<()> {
+    unsafe {
+        if libc::setsid() < 0 || libc::ioctl(libc::STDOUT_FILENO, libc::TIOCSCTTY as _, 0) < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    Ok(())
 }
 
 fn open_terminal() -> Option<(File, OwnedFd)> {
@@ -170,7 +172,8 @@ fn app_name(id: u32) -> String {
 
 fn name_in_path(path: &str) -> String {
     let app = path.split('/').find_map(|part| part.strip_suffix(".app"));
-    super::tidy(app.unwrap_or_else(|| path.rsplit('/').next().unwrap_or(path)))
+    let file = path.rsplit('/').next().unwrap_or(path);
+    super::readable([super::tidy(app.unwrap_or_default()), super::tidy(file)])
 }
 
 #[cfg(test)]

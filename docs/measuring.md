@@ -1,6 +1,6 @@
 # Measuring
 
-`src/meter/` reads the PC five times a second. Nothing is stored or sent, and the app makes no network connections of its own.
+`src/meter/` reads the PC five times a second. What it reads is not stored or sent, and the app makes no network connections of its own. The settings file does keep the names of apps you mute or give an instrument.
 
 | What | Windows | Linux | macOS |
 | --- | --- | --- | --- |
@@ -24,7 +24,9 @@ Some versions, such as Windows Server, always answer zero. Until the app has see
 
 The total stays right, but the split can be off when an app talks to other devices a lot while it is online.
 
-The name is the description inside the program file, such as "Google Chrome", or the file name when there is none. Windows' own services are shown together as "Windows". Two struct layouts (`ProcessRow` and the energy figures) are only right for 64-bit Windows.
+The name is the description inside the program file, such as "Google Chrome", or the file name when there is none. Windows' own services are shown together as "Windows".
+
+The app's font has Latin letters only. A name with other letters is replaced by the file name, or by "App" when that can't be drawn either (`readable` in `mod.rs`). Two struct layouts (`ProcessRow` and the energy figures) are only right for 64-bit Windows.
 
 ## Each app on Linux
 
@@ -32,7 +34,7 @@ The name is the description inside the program file, such as "Google Chrome", or
 
 ## Each app on macOS
 
-`nettop` comes with macOS and prints a line for each process every second. It holds its output back when it writes to a pipe, so `macos.rs` gives it a small terminal of its own to write to. Programs that belong to the system are shown together as "System".
+`nettop` comes with macOS and prints a line for each process every second. It holds its output back when it writes to a pipe, so `macos.rs` gives it a small terminal of its own to write to. When the app ends, even in a crash, that terminal hangs up and `nettop` stops with it. Programs that belong to the system are shown together as "System".
 
 ## What nobody claims
 

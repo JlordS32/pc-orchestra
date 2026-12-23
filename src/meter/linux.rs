@@ -149,7 +149,7 @@ fn app_name(process: &Path) -> String {
     let program = fs::read_link(process.join("exe")).ok();
     let file = program.as_ref().and_then(|path| path.file_name()).map(|name| name.to_string_lossy().into_owned());
     let name = file.or_else(|| fs::read_to_string(process.join("comm")).ok()).unwrap_or_default();
-    super::tidy(name.trim_end_matches(" (deleted)").trim_end_matches("-bin").trim())
+    super::readable([super::tidy(name.trim_end_matches(" (deleted)").trim_end_matches("-bin").trim())])
 }
 
 #[cfg(test)]

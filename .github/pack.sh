@@ -4,7 +4,7 @@ name=$2
 built=target/$target/release
 folder="PC Orchestra"
 mkdir -p packed "$folder"
-cp LICENSE assets/FONT-LICENSE.txt docs/read-me-first.txt "$folder/"
+cp LICENSE assets/FONT-LICENSE.txt assets/third-party-licenses.txt docs/read-me-first.txt "$folder/"
 
 case $name in
 windows)
@@ -12,7 +12,7 @@ windows)
   7z a "packed/pc-orchestra-$name.zip" "$folder"
   ;;
 linux)
-  cp $built/pc-orchestra assets/icon.png assets/pc-orchestra.desktop "$folder/"
+  cp $built/pc-orchestra assets/icon.png assets/pc-orchestra.desktop assets/install.sh "$folder/"
   tar czf "packed/pc-orchestra-$name.tar.gz" "$folder"
   ;;
 mac-*)

@@ -7,3 +7,8 @@ curl -sS -L --limit-rate 6M -o /dev/null "$file"
 wait
 sleep 3
 cat readings.txt
+
+if [ "$RUNNER_OS" = macOS ] && pgrep -x nettop; then
+  echo "nettop is still running"
+  exit 1
+fi

@@ -8,6 +8,7 @@ const BLOCK: usize = 4_096;
 const HEADER_BYTES: u32 = 44;
 const BYTES_PER_FRAME: u32 = 4;
 const LONGEST_SECONDS: u32 = 3 * 60 * 60;
+const MOST_FRAMES: u32 = (u32::MAX - HEADER_BYTES) / BYTES_PER_FRAME - BLOCK as u32;
 
 pub struct Tape {
     sender: Sender<Vec<f32>>,
@@ -104,7 +105,7 @@ fn write_sound(file: File, rate: u32, blocks: Receiver<Vec<f32>>) -> io::Result<
             rewrite_header(&mut file, rate, frames)?;
             frames_in_header = frames;
         }
-        if frames > rate * LONGEST_SECONDS {
+        if frames > (rate * LONGEST_SECONDS).min(MOST_FRAMES) {
             break;
         }
     }
@@ -122,6 +123,12 @@ fn rewrite_header(file: &mut BufWriter<File>, rate: u32, frames: u32) -> io::Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_longest_recording_fits_its_header() {
+        let most = MOST_FRAMES + BLOCK as u32;
+        assert!(most.checked_mul(BYTES_PER_FRAME).and_then(|bytes| bytes.checked_add(HEADER_BYTES)).is_some());
+    }
 
     #[test]
     fn a_recording_is_a_valid_wav_file() {

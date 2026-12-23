@@ -228,7 +228,7 @@ fn road(canvas: &Canvas, mood: Mood) {
         let bottom = (600.0 + lane as f32 * 62.0 * (1.0 + depth / 120.0), view.bottom());
         canvas.line(top, bottom, 2.0, fade(line, 0.22));
     }
-    let phase = mood.road.fract();
+    let phase = mood.road;
     for row in 0..12 {
         let near = (row as f32 + phase) / 10.0;
         let y = HORIZON + near * near * 430.0;

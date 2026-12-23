@@ -64,7 +64,7 @@ The apps are not signed, so your system may warn you the first time.
 
 - **Windows:** on "Windows protected your PC", choose More info, then Run anyway.
 - **Mac:** open System Settings, Privacy & Security, and choose Open Anyway.
-- **Linux:** run `./pc-orchestra`. It needs ALSA.
+- **Linux:** run `./pc-orchestra`, or `./install.sh` to put it in your menu. It needs ALSA, X11 and OpenGL, which nearly every desktop has.
 
 ## Controls
 
@@ -87,6 +87,7 @@ The same buttons appear at the bottom when you move the mouse.
 - Everything stays on your PC. The app makes no network connections.
 - It needs no administrator rights.
 - It reads how busy the processor, disk, memory and network are, and which apps are using the network. It does not read what they send.
+- The settings file remembers the names of apps you mute or give an instrument.
 - Each app's share comes from the system's own counters. On some Windows versions those are not available, and the share is estimated instead.
 
 ## Build it yourself
@@ -106,4 +107,4 @@ More in [docs](docs/README.md).
 
 ## Licence
 
-The code is [MIT](LICENSE). The font is Fredoka under the [SIL Open Font License](assets/FONT-LICENSE.txt).
+The code is [MIT](LICENSE). Other packages are listed in [third-party-licenses.txt](assets/third-party-licenses.txt). The font is Fredoka under the [SIL Open Font License](assets/FONT-LICENSE.txt).

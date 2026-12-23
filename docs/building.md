@@ -32,5 +32,6 @@ The film tool also takes a style number from 0 to 3, then `bar`, `help`, `card <
 ## Release a version
 
 1. Raise `version` in `Cargo.toml`, run `cargo build`, and update `docs/changelog.md` and `docs/release-notes.md`.
-2. Push `main` and wait for the build to pass.
-3. Push a tag with the same number, such as `v1.0.1`. The release is refused if the numbers differ.
+2. If a package changed, run `python3 .github/licenses.py` to refresh `assets/third-party-licenses.txt`.
+3. Push `main` and wait for the build to pass.
+4. Push a tag with the same number, such as `v1.0.1`. The release is refused if the numbers differ.

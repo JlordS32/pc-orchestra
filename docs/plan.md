@@ -17,7 +17,7 @@ The small version works: the processor, disk and apps play as a band. This is ho
 | Volume, style and hush buttons that hide when the mouse rests | Clean stage, easy controls |
 | Record to a sound file | So people can share what their PC played |
 | F11 for full screen | For a second monitor |
-| Less processor use, and none wasted while minimised | The band must not hear itself |
+| Less processor use, and almost none while minimised on Windows | The band must not hear itself |
 | Linux and macOS versions | Both can give traffic for each app without administrator rights |
 
 ## Order of work
@@ -27,7 +27,7 @@ The small version works: the processor, disk and apps play as a band. This is ho
 3. Mouse, buttons, settings and recording.
 4. Linux and macOS meters, tested on GitHub's machines.
 5. Logo, README, release workflow.
-6. Review, fix, repeat until a reviewer calls it ready to launch.
+6. Review and fix.
 
 ## Later, not in 1.0
 

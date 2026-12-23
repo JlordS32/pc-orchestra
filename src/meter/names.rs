@@ -1,5 +1,5 @@
 use super::system::wide;
-use super::tidy;
+use super::{readable, tidy};
 use std::collections::HashMap;
 use std::ptr::null_mut;
 use windows_sys::Win32::Foundation::CloseHandle;
@@ -27,7 +27,8 @@ impl Names {
         if self.0.len() == MOST_NAMES {
             self.0.clear();
         }
-        let name = path_of(id).and_then(|path| description(&path)).unwrap_or_else(|| tidy(file));
+        let name = path_of(id).and_then(|path| description(&path));
+        let name = readable([name.unwrap_or_default(), tidy(file)]);
         self.0.insert(key, name.clone());
         name
     }

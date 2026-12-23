@@ -1,7 +1,8 @@
 use crate::instruments::{Instrument, Voice};
-use crate::reverb::Reverb;
+use crate::reverb::{audible, Reverb};
 
 const MASTER_VOLUME: f32 = 0.85;
+const LEAN_SPEED: f32 = 30.0;
 const MOST_VOICES: usize = 64;
 
 pub struct Synth {
@@ -9,11 +10,12 @@ pub struct Synth {
     voices: Vec<Voice>,
     reverb: Reverb,
     duck: f32,
+    lean: [f32; 2],
 }
 
 impl Synth {
     pub fn new(rate: f32) -> Self {
-        Synth { rate, voices: Vec::with_capacity(MOST_VOICES), reverb: Reverb::new(rate), duck: 0.0 }
+        Synth { rate, voices: Vec::with_capacity(MOST_VOICES), reverb: Reverb::new(rate), duck: 0.0, lean: [0.0; 2] }
     }
 
     pub fn play(&mut self, voice: Voice) {
@@ -40,6 +42,12 @@ impl Synth {
         }
         self.voices.retain(|voice| !voice.is_over());
         let (wet_left, wet_right) = self.reverb.run(wet);
-        (((left + wet_left) * MASTER_VOLUME).tanh(), ((right + wet_right) * MASTER_VOLUME).tanh())
+        (self.finish(0, left + wet_left), self.finish(1, right + wet_right))
+    }
+
+    fn finish(&mut self, side: usize, sound: f32) -> f32 {
+        let lean = &mut self.lean[side];
+        *lean = audible(*lean + (sound - *lean) * LEAN_SPEED / self.rate);
+        ((sound - *lean) * MASTER_VOLUME).tanh()
     }
 }

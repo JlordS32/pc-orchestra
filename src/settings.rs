@@ -63,8 +63,8 @@ pub struct SettingsFile {
 
 impl SettingsFile {
     pub fn open(path: Option<PathBuf>) -> Self {
-        let text = path.as_ref().and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
-        SettingsFile { path, saved: Settings::read(&text) }
+        let text = path.as_ref().and_then(|path| std::fs::read(path).ok()).unwrap_or_default();
+        SettingsFile { path, saved: Settings::read(&String::from_utf8_lossy(&text)) }
     }
 
     pub fn settings(&self) -> Settings {
@@ -75,14 +75,13 @@ impl SettingsFile {
         if *settings == self.saved {
             return;
         }
-        self.saved = settings.clone();
         let Some(path) = &self.path else { return };
         if let Some(folder) = path.parent() {
             _ = std::fs::create_dir_all(folder);
         }
         let draft = path.with_extension("new");
-        if std::fs::write(&draft, settings.write()).is_ok() {
-            _ = std::fs::rename(draft, path);
+        if std::fs::write(&draft, settings.write()).and_then(|_| std::fs::rename(draft, path)).is_ok() {
+            self.saved = settings.clone();
         }
     }
 }
@@ -108,6 +107,15 @@ mod tests {
         assert_eq!(settings.style, 0);
         assert!(settings.instruments.is_empty());
         assert!(settings.muted.contains("Steam"));
+    }
+
+    #[test]
+    fn one_bad_letter_does_not_lose_the_rest() {
+        let path = std::env::temp_dir().join(format!("pc-orchestra-letters-{}.txt", std::process::id()));
+        std::fs::write(&path, b"volume 0.30\nmuted caf\xe9\nstyle Lullaby\n").unwrap();
+        let settings = SettingsFile::open(Some(path.clone())).settings();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!((settings.volume, settings.style), (0.3, 2));
     }
 
     #[test]

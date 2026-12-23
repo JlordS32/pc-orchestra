@@ -15,7 +15,8 @@ const BASS: usize = SEATS + 1;
 const SINGER: usize = SEATS + 2;
 const BACK_TO_FRONT: [usize; PLAYERS] = [BASS, SINGER, DRUMS, 0, 5, 1, 4, 2, 3];
 const MOST_FLOATING: usize = 90;
-const NOTE_GAP_SECONDS: f32 = 0.24;
+const CLOCK_LAP_SECONDS: f64 = 6.0 * 60.0 * 60.0;
+const NOTE_GAP_SECONDS: f64 = 0.24;
 const FLOAT_SECONDS: f32 = 1.2;
 const PLAYER_SIZE: f32 = 1.25;
 const ENTRANCE_SECONDS: f32 = 0.45;
@@ -50,7 +51,7 @@ struct Place {
     pose: Pose,
     entrance: f32,
     history: VecDeque<f32>,
-    last_note: f32,
+    last_note: f64,
 }
 
 struct Floating {
@@ -66,7 +67,7 @@ struct Floating {
 pub struct Stage {
     places: [Place; PLAYERS],
     floating: Vec<Floating>,
-    clock: f32,
+    clock: f64,
     until_history: f32,
     hushed: bool,
     style: usize,
@@ -149,7 +150,7 @@ impl Stage {
     }
 
     pub fn update(&mut self, snapshot: Snapshot, seconds: f32) {
-        self.clock += seconds;
+        self.clock += seconds as f64;
         self.hushed = snapshot.hushed;
         self.changing = (self.changing - seconds / CHANGE_SECONDS).max(0.0);
         if snapshot.style != self.style {
@@ -171,7 +172,7 @@ impl Stage {
             new.entrance = (new.entrance + seconds / ENTRANCE_SECONDS).min(1.0);
             new.pose.energy *= (-seconds * 7.0).exp();
             new.pose.awake = new.loudness > 0.02 && !snapshot.hushed && !new.muted;
-            new.pose.blink = (self.clock + index as f32 * 1.37) % 3.7 < 0.12;
+            new.pose.blink = (self.clock + index as f64 * 1.37) % 3.7 < 0.12;
             if remember {
                 new.history.push_back(new.loudness);
                 if new.history.len() > HISTORY_LENGTH {
@@ -195,8 +196,8 @@ impl Stage {
     fn feel(&mut self, seconds: f32) {
         let processor = self.places[DRUMS].loudness;
         let mood = &mut self.mood;
-        mood.clock = self.clock;
-        mood.road += seconds * (0.25 + 1.6 * processor);
+        mood.clock = (self.clock % CLOCK_LAP_SECONDS) as f32;
+        mood.road = (mood.road + seconds * (0.25 + 1.6 * processor)).fract();
         mood.kick = if self.hushed { 0.0 } else { self.places[DRUMS].pose.energy };
         mood.processor = processor;
         mood.disk = self.places[BASS].loudness;
@@ -297,7 +298,7 @@ impl Stage {
             }
             let Some(instrument) = spare.next() else { return };
             let (x, y) = PLACES[index];
-            let invite = (self.clock * 1.5 - index as f32 * 0.9).sin().max(0.0).powi(6);
+            let invite = (self.mood.clock * 1.5 - index as f32 * 0.9).sin().max(0.0).powi(6);
             sets::empty_seat(canvas, self.style, x, y, invite, musicians::color_of(instrument));
             musicians::resting(canvas, instrument, (x, y - 9.0 * invite));
         }
@@ -311,7 +312,7 @@ impl Stage {
         let player = canvas.zoom(x, y, PLAYER_SIZE * place.entrance * bounce);
         musicians::draw(&player, instrument, place.pose);
         if !place.pose.awake && !place.muted {
-            let float = (self.clock * 1.6 + index as f32).sin() * 4.0;
+            let float = (self.mood.clock * 1.6 + index as f32).sin() * 4.0;
             for (dx, dy, size) in [(-36.0, -106.0 + float, 24.0), (-52.0, -126.0 - float, 17.0)] {
                 player.text("z", dx + 1.5, dy + 2.0, size, INK);
                 player.text("z", dx, dy, size, PAPER);

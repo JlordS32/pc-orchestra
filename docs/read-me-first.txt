@@ -8,6 +8,7 @@ Windows: open pc-orchestra.exe. The app isn't signed, so Windows may say
 Mac: the app isn't notarised. If macOS refuses to open it, go to System Settings,
 Privacy & Security, and choose Open Anyway.
 
-Linux: run ./pc-orchestra. It needs ALSA, which nearly every desktop has.
+Linux: run ./pc-orchestra, or ./install.sh to put it in your menu. It needs ALSA,
+X11 and OpenGL, which nearly every desktop has.
 
 Press F1 in the app for the keys.
