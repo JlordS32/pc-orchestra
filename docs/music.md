@@ -48,4 +48,4 @@ An app that joins, or changes instrument, plays four quick rising notes first.
 
 ## Recording
 
-`recorder.rs` writes a WAV file to the Music folder on a thread of its own, so a slow disk can't make the music stutter. The recording ignores the volume slider, but hushing the band hushes the recording too. Without speakers the band keeps playing silently, and recording still works.
+`recorder.rs` writes a WAV file to the Music folder on a thread of its own, so a slow disk can't make the music stutter. The recording ignores the volume slider, but hushing the band hushes the recording too. Without speakers the band keeps playing silently, and recording still works. A recording stops by itself after three hours.

@@ -13,6 +13,7 @@ if [ "${1:-}" = remove ]; then
 fi
 
 mkdir -p "$programs" "$(dirname "$menu")" "$(dirname "$icon")"
+rm -f "$programs/pc-orchestra"
 cp "$here/pc-orchestra" "$programs/pc-orchestra"
 cp "$here/icon.png" "$icon"
 sed "s|^Exec=.*|Exec=\"$programs/pc-orchestra\"|" "$here/pc-orchestra.desktop" > "$menu"

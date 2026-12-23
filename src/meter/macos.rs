@@ -13,6 +13,7 @@ use sysinfo::{Disks, Networks, System};
 
 const HEADER: &str = ",bytes_in";
 const EVERYTHING_ELSE: &str = "System";
+const WEB_PAGES: &str = "com.apple.WebKit.Networking";
 const READINGS_PER_DISK_CHECK: u32 = 5;
 const LONGEST_PATH: usize = 4_096;
 
@@ -163,14 +164,16 @@ fn app_name(id: u32) -> String {
     let mut path = vec![0u8; LONGEST_PATH];
     let length = unsafe { libc::proc_pidpath(id as i32, path.as_mut_ptr().cast(), LONGEST_PATH as u32) };
     path.truncate(length.max(0) as usize);
-    let path = String::from_utf8_lossy(&path).into_owned();
-    if path.is_empty() || path.starts_with("/usr/libexec/") || path.starts_with("/System/Library/") {
-        return EVERYTHING_ELSE.to_string();
-    }
-    name_in_path(&path)
+    name_in_path(&String::from_utf8_lossy(&path))
 }
 
 fn name_in_path(path: &str) -> String {
+    if path.contains(WEB_PAGES) {
+        return "Safari".to_string();
+    }
+    if path.is_empty() || path.starts_with("/usr/libexec/") || path.starts_with("/System/Library/") {
+        return EVERYTHING_ELSE.to_string();
+    }
     let app = path.split('/').find_map(|part| part.strip_suffix(".app"));
     let file = path.rsplit('/').next().unwrap_or(path);
     super::readable([super::tidy(app.unwrap_or_default()), super::tidy(file)])
@@ -192,6 +195,14 @@ mod tests {
         let helper = "/Applications/Google Chrome.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper";
         assert_eq!(name_in_path(helper), "Google Chrome");
         assert_eq!(name_in_path("/opt/homebrew/bin/node"), "Node");
+    }
+
+    #[test]
+    fn web_pages_belong_to_safari() {
+        let service = "WebKit.framework/XPCServices/com.apple.WebKit.Networking.xpc/com.apple.WebKit.Networking";
+        assert_eq!(name_in_path(&format!("/System/Library/Frameworks/{service}")), "Safari");
+        assert_eq!(name_in_path(&format!("/System/Volumes/Preboot/Cryptexes/OS/{service}")), "Safari");
+        assert_eq!(name_in_path("/System/Library/CoreServices/Finder"), "System");
     }
 
     #[test]

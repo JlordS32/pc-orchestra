@@ -64,7 +64,7 @@ The apps are not signed, so your system may warn you the first time.
 
 - **Windows:** on "Windows protected your PC", choose More info, then Run anyway.
 - **Mac:** open System Settings, Privacy & Security, and choose Open Anyway.
-- **Linux:** run `./pc-orchestra`, or `./install.sh` to put it in your menu. It needs ALSA, X11 and OpenGL, which nearly every desktop has.
+- **Linux:** run `./pc-orchestra`, or `./install.sh` to put it in your menu. It needs ALSA, X11 and OpenGL, which nearly every desktop has, and Ubuntu 22.04 or something as new.
 
 ## Controls
 

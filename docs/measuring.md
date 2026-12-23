@@ -34,7 +34,7 @@ The app's font has Latin letters only. A name with other letters is replaced by 
 
 ## Each app on macOS
 
-`nettop` comes with macOS and prints a line for each process every second. It holds its output back when it writes to a pipe, so `macos.rs` gives it a small terminal of its own to write to. When the app ends, even in a crash, that terminal hangs up and `nettop` stops with it. Programs that belong to the system are shown together as "System".
+`nettop` comes with macOS and prints a line for each process every second. It holds its output back when it writes to a pipe, so `macos.rs` gives it a small terminal of its own to write to. When the app ends, even in a crash, that terminal hangs up and `nettop` stops with it. Programs that belong to the system are shown together as "System". macOS loads web pages for Safari in a helper of its own, which is shown as "Safari", although a few other apps use the same helper.
 
 ## What nobody claims
 

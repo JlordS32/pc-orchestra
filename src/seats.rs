@@ -58,7 +58,10 @@ impl Seats {
         if let Some(empty) = self.musicians.iter().position(Option::is_none) {
             return Some(empty);
         }
-        let level = |index: &usize| self.musicians[*index].as_ref().map_or(0.0, |musician| musician.loudness);
+        let level = |index: &usize| {
+            let musician = self.musicians[*index].as_ref();
+            musician.map_or(0.0, |musician| musician.loudness.max(network_loudness(musician.bytes_per_second)))
+        };
         let quietest = (0..SEATS).min_by(|a, b| level(a).total_cmp(&level(b)))?;
         (loudness > level(&quietest) + TAKE_OVER_MARGIN).then_some(quietest)
     }
@@ -120,9 +123,12 @@ mod tests {
         apps[3].bytes_per_second = 5_000.0;
         seats.update(&apps, &Settings::default(), 5.0);
         seats.update(&apps, &Settings::default(), 5.0);
-        apps.push(app("Download", 2e7));
-        seats.update(&apps, &Settings::default(), 0.1);
-        assert_eq!(seats.musicians[3].as_ref().unwrap().name, "Download");
+        apps.insert(0, app("Download", 2e7));
+        for _ in 0..50 {
+            seats.update(&apps, &Settings::default(), 0.1);
+            assert_eq!(seats.musicians[3].as_ref().unwrap().name, "Download");
+        }
+        assert!(seats.musicians[3].as_ref().unwrap().loudness > 0.9);
     }
 
     #[test]
