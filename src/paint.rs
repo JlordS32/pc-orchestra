@@ -5,6 +5,16 @@ pub const WIDTH: f32 = 1200.0;
 pub const HEIGHT: f32 = 750.0;
 pub const OUTLINE: f32 = 3.5;
 const SMALLEST_LETTERS: f32 = 10.0;
+const SPREAD: f32 = 1080.0;
+const STAGE_BOTTOM: f32 = 688.0;
+const BAR_ROOM: f32 = 62.0;
+const BAR_SPAN: f32 = 724.0;
+const SKY_SHARE: f32 = 0.66;
+const PANEL: (f32, f32) = (660.0, 590.0);
+const PANEL_MIDDLE: f32 = 373.0;
+const SMALLEST_LABELS: f32 = 0.72;
+const TIGHT_TAG_TOP: f32 = 626.0;
+const TIGHT_TAG_HEIGHT: f32 = 50.0;
 
 pub const INK: Color = color(0x241A36);
 pub const PAPER: Color = color(0xFFF7EA);
@@ -55,6 +65,15 @@ pub fn fill_oval(center: Vec2, across: f32, down: f32, color: Color) {
     }
 }
 
+pub fn bar_room() -> f32 {
+    BAR_ROOM * interface_scale()
+}
+
+fn interface_scale() -> f32 {
+    let (wide, high) = (screen_width(), screen_height());
+    (wide / WIDTH).min(high / HEIGHT).max(1.0).min(wide / BAR_SPAN)
+}
+
 pub struct Canvas<'a> {
     pub font: &'a Font,
     pub scale: f32,
@@ -64,13 +83,38 @@ pub struct Canvas<'a> {
 
 impl<'a> Canvas<'a> {
     pub fn fit(font: &'a Font) -> Self {
-        let scale = (screen_width() / WIDTH).min(screen_height() / HEIGHT);
-        Canvas {
-            font,
-            scale,
-            left: (screen_width() - WIDTH * scale) / 2.0,
-            top: (screen_height() - HEIGHT * scale) / 2.0,
-        }
+        let (wide, high) = (screen_width(), screen_height());
+        let room = high - bar_room();
+        let fitted = |bottom: f32| (wide / SPREAD).min(room / bottom);
+        let tags = TIGHT_TAG_TOP + TIGHT_TAG_HEIGHT * (SMALLEST_LABELS / fitted(STAGE_BOTTOM)).max(1.0);
+        let bottom = tags.max(STAGE_BOTTOM);
+        let scale = fitted(bottom);
+        Canvas { font, scale, left: (wide - WIDTH * scale) / 2.0, top: (room - bottom * scale) * SKY_SHARE }
+    }
+
+    pub fn along_bottom(font: &'a Font) -> Self {
+        let scale = interface_scale();
+        Canvas { font, scale, left: (screen_width() - WIDTH * scale) / 2.0, top: screen_height() - HEIGHT * scale }
+    }
+
+    pub fn along_top(font: &'a Font) -> Self {
+        let scale = interface_scale();
+        Canvas { font, scale, left: (screen_width() - WIDTH * scale) / 2.0, top: 0.0 }
+    }
+
+    pub fn top_right(font: &'a Font) -> Self {
+        let scale = interface_scale();
+        Canvas { font, scale, left: screen_width() - WIDTH * scale, top: 0.0 }
+    }
+
+    pub fn panel(font: &'a Font) -> Self {
+        let (wide, high) = (screen_width(), screen_height());
+        let scale = (wide / PANEL.0).min(high / PANEL.1).min(interface_scale().max(1.0));
+        Canvas { font, scale, left: wide / 2.0 - WIDTH / 2.0 * scale, top: high / 2.0 - PANEL_MIDDLE * scale }
+    }
+
+    pub fn label_zoom(&self) -> f32 {
+        (SMALLEST_LABELS / self.scale).max(1.0)
     }
 
     pub fn at(&self, x: f32, y: f32) -> Vec2 {

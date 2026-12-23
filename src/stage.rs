@@ -1,6 +1,6 @@
 use crate::activity::speed_label;
 use crate::band::{Band, Hit, Player};
-use crate::instruments::Instrument;
+use crate::instruments::{self, Instrument};
 use crate::musicians::{self, Pose};
 use crate::paint::*;
 use crate::seats::SEATS;
@@ -34,6 +34,9 @@ const RISERS: [(f32, f32); 3] = [(285.0, 110.0), (600.0, 160.0), (915.0, 110.0)]
 const HISTORY_SECONDS: f32 = 0.5;
 const HISTORY_LENGTH: usize = 120;
 const TAG_WIDEST: f32 = 188.0;
+const TIGHT_TAG_ROOM: f32 = 166.0;
+const CARD_SMALLEST: f32 = 0.85;
+const CARD_HEADROOM: f32 = 60.0;
 const CHANGE_SECONDS: f32 = 0.5;
 const CARD_WIDTH: f32 = 284.0;
 
@@ -246,8 +249,11 @@ impl Stage {
             sets::riser(canvas, self.style, x, wide);
         }
         for index in BACK_TO_FRONT {
-            self.draw_place(canvas, index);
+            if self.places[index].instrument.is_some() {
+                self.draw_place(canvas, index);
+            }
         }
+        self.draw_empty_seats(canvas);
         for note in &self.floating {
             draw_note(canvas, note);
         }
@@ -256,9 +262,10 @@ impl Stage {
         }
         if self.places[..SEATS].iter().all(|place| place.instrument.is_none()) {
             let waiting = "Apps join the band when they use the internet";
-            let wide = canvas.width(waiting, 18.0) + 40.0;
-            canvas.soft_block(600.0 - wide / 2.0, 644.0, wide, 36.0, 18.0, fade(INK, 0.85));
-            canvas.text(waiting, 600.0, 668.0, 18.0, PAPER);
+            let sign = canvas.zoom(600.0, 644.0, canvas.label_zoom());
+            let wide = sign.width(waiting, 18.0) + 40.0;
+            sign.soft_block(-wide / 2.0, 0.0, wide, 36.0, 18.0, fade(INK, 0.9));
+            sign.text(waiting, 0.0, 24.0, 18.0, PAPER);
         }
         if self.changing > 0.0 {
             let view = canvas.view();
@@ -280,13 +287,26 @@ impl Stage {
         }
     }
 
+    fn draw_empty_seats(&self, canvas: &Canvas) {
+        let seated =
+            |instrument: &Instrument| self.places[..SEATS].iter().any(|place| place.instrument == Some(*instrument));
+        let mut spare = instruments::PLAYERS.into_iter().filter(|instrument| !seated(instrument));
+        for index in BACK_TO_FRONT {
+            if self.places[index].instrument.is_some() {
+                continue;
+            }
+            let Some(instrument) = spare.next() else { return };
+            let (x, y) = PLACES[index];
+            let invite = (self.clock * 1.5 - index as f32 * 0.9).sin().max(0.0).powi(6);
+            sets::empty_seat(canvas, self.style, x, y, invite, musicians::color_of(instrument));
+            musicians::resting(canvas, instrument, (x, y - 9.0 * invite));
+        }
+    }
+
     fn draw_place(&self, canvas: &Canvas, index: usize) {
         let place = &self.places[index];
         let (x, y) = PLACES[index];
-        let Some(instrument) = place.instrument else {
-            sets::empty_seat(canvas, self.style, x, y);
-            return;
-        };
+        let Some(instrument) = place.instrument else { return };
         let bounce = 1.0 + 0.25 * (place.entrance * std::f32::consts::PI).sin();
         let player = canvas.zoom(x, y, PLAYER_SIZE * place.entrance * bounce);
         musicians::draw(&player, instrument, place.pose);
@@ -309,33 +329,40 @@ impl Stage {
         let (x, y) = PLACES[index];
         let Some(instrument) = place.instrument else { return };
         let skin = musicians::color_of(instrument);
-        let name = canvas.shorten(&place.name, 19.0, TAG_WIDEST - 14.0);
+        let zoom = canvas.label_zoom();
+        let tight = zoom > 1.0;
+        let tag = canvas.zoom(x, y + if tight { 6.0 } else { 12.0 }, zoom);
+        let widest = if tight { TIGHT_TAG_ROOM / zoom } else { TAG_WIDEST };
+        let lettering = if tight { 17.0 } else { 19.0 };
+        let name = tag.shorten(&place.name, lettering, widest - 14.0);
         let part = if place.muted { "muted" } else { instrument.title() };
-        let detail = format!("{part}  {}", place.detail);
-        let wide = canvas.width(&name, 19.0).max(canvas.width(&detail, 15.0)).max(86.0) + 14.0;
-        let top = y + 12.0;
-        canvas.soft_block(x - wide / 2.0, top, wide, 50.0, 12.0, fade(INK, 0.92));
-        canvas.text(&name, x, top + 20.0, 19.0, PAPER);
-        canvas.text(&detail, x, top + 37.0, 15.0, if place.muted { MIST } else { skin });
+        let detail = match (tight, place.muted) {
+            (false, _) => format!("{part}  {}", place.detail),
+            (true, false) => place.detail.clone(),
+            (true, true) => part.to_string(),
+        };
+        let wide = (tag.width(&name, lettering).max(tag.width(&detail, 15.0)) + 14.0).max(100.0).min(widest);
+        tag.soft_block(-wide / 2.0, 0.0, wide, 50.0, 12.0, fade(INK, 0.92));
+        tag.text(&name, 0.0, 20.0, lettering, PAPER);
+        tag.text(&detail, 0.0, 37.0, 15.0, if place.muted { MIST } else { skin });
         let meter = wide - 28.0;
         let level = if place.muted { 0.0 } else { place.loudness.clamp(0.0, 1.0) };
-        canvas.soft_block(x - meter / 2.0, top + 42.0, meter, 4.0, 2.0, fade(PAPER, 0.18));
+        tag.soft_block(-meter / 2.0, 42.0, meter, 4.0, 2.0, fade(PAPER, 0.18));
         if level > 0.01 {
-            canvas.soft_block(x - meter / 2.0, top + 42.0, (meter * level).max(4.0), 4.0, 2.0, skin);
+            tag.soft_block(-meter / 2.0, 42.0, (meter * level).max(4.0), 4.0, 2.0, skin);
         }
     }
 
-    pub fn draw_card(&self, canvas: &Canvas, player: Player) {
+    pub fn draw_card(&self, stage: &Canvas, player: Player) {
         let index = index_of(player);
         let place = &self.places[index];
         let Some(instrument) = place.instrument else { return };
         let skin = musicians::color_of(instrument);
         let seated = index < SEATS;
         let (w, h) = (CARD_WIDTH, if seated { 196.0 } else { 166.0 });
-        let left = (PLACES[index].0 - w / 2.0).clamp(84.0, WIDTH - 84.0 - w);
-        let top = PLACES[index].1 - 152.0 - h;
-        let top = if top < 44.0 { PLACES[index].1 + 74.0 } else { top };
-        let middle = left + w / 2.0;
+        let canvas = card_canvas(stage, PLACES[index], (w, h));
+        let (left, top) = (0.0, 0.0);
+        let middle = w / 2.0;
         canvas.soft_block(left + 7.0, top + 9.0, w, h, 18.0, fade(INK, 0.35));
         canvas.inked_block(left, top, w, h, 18.0, PAPER);
         canvas.soft_block(left, top, w, 56.0, 18.0, skin);
@@ -361,6 +388,27 @@ impl Stage {
             canvas.text("Right-click for another instrument", middle, top + 178.0, 16.0, INK);
         }
     }
+}
+
+fn card_canvas<'a>(stage: &Canvas<'a>, feet: (f32, f32), size: (f32, f32)) -> Canvas<'a> {
+    let (wide, high) = (screen_width(), screen_height());
+    let readable = CARD_SMALLEST.min(wide / 320.0).min(high / 300.0);
+    let scale = stage.scale.max(readable);
+    let (w, h) = (size.0 * scale, size.1 * scale);
+    let headroom = CARD_HEADROOM * Canvas::along_top(stage.font).scale;
+    let edge = 12.0 * scale;
+    let middle = stage.at(feet.0, feet.1).x;
+    let above = stage.at(feet.0, feet.1 - 152.0).y - h;
+    let (left, top) = if above >= headroom {
+        (middle - w / 2.0, above)
+    } else {
+        let beside = 80.0 * stage.scale;
+        let left = if middle < wide / 2.0 { middle + beside } else { middle - beside - w };
+        (left, headroom)
+    };
+    let top = top.min(high - bar_room() - h).max(0.0);
+    let left = left.min(wide - w - edge).max(edge);
+    Canvas { font: stage.font, scale, left, top }
 }
 
 fn draw_note(canvas: &Canvas, note: &Floating) {

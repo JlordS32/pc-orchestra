@@ -15,7 +15,7 @@
 | `src/theme.rs` | The colours that change with the style |
 | `src/controls.rs` | The control bar, keys, mouse and help panel |
 | `src/musicians.rs` | Draws each player and instrument |
-| `src/paint.rs` | Shared colours and drawing helpers |
+| `src/paint.rs` | Shared colours, drawing helpers and how the stage, bar, messages and panels fit the window |
 | `src/rehearsal.rs` | A made-up minute of activity for films, pictures and other systems |
 
 ## Who talks to whom

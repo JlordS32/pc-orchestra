@@ -207,6 +207,20 @@ fn swing(pose: Pose, side: usize) -> f32 {
     }
 }
 
+fn noodle_arm(canvas: &Canvas, from: (f32, f32), elbow: (f32, f32), to: (f32, f32), skin: Color) {
+    let along = |step: usize| {
+        let t = step as f32 / 12.0;
+        let bend = |a: f32, b: f32, c: f32| (1.0 - t) * (1.0 - t) * a + 2.0 * (1.0 - t) * t * b + t * t * c;
+        (bend(from.0, elbow.0, to.0), bend(from.1, elbow.1, to.1))
+    };
+    for (thickness, shade) in [(9.0 + 2.0 * OUTLINE, INK), (9.0, darker(skin))] {
+        for step in 0..12 {
+            canvas.limb(along(step), along(step + 1), thickness, shade);
+        }
+    }
+    canvas.inked_circle(to.0, to.1, 6.5, skin);
+}
+
 fn arm(canvas: &Canvas, from: (f32, f32), to: (f32, f32), skin: Color) {
     canvas.inked_limb(from, to, 9.0, darker(skin));
     canvas.inked_circle(to.0, to.1, 6.5, skin);
@@ -246,20 +260,32 @@ fn microphone(canvas: &Canvas, x: f32, floor: f32, y: f32, skin: Color, pose: Po
     arm(canvas, (x + 28.0, y - 42.0), (stand + 6.0, floor - 36.0), skin);
 }
 
-fn fiddle(canvas: &Canvas, x: f32, y: f32, skin: Color, pose: Pose) {
-    arm(canvas, (x + 20.0, y - 40.0), (x + 56.0, y - 46.0), skin);
+fn fiddle_body(canvas: &Canvas, x: f32, y: f32) {
     canvas.inked_limb((x + 18.0, y - 44.0), (x + 70.0, y - 58.0), 6.0, color(0x4A2E28));
     canvas.inked_circle(x + 72.0, y - 59.0, 5.0, WOOD);
     canvas.inked_oval(x + 14.0, y - 41.0, 17.0, 13.0, WOOD);
     canvas.oval(x + 33.0, y - 46.0, 15.5, 12.5, INK);
     canvas.oval(x + 33.0, y - 46.0, 12.0, 9.0, WOOD);
     canvas.line((x + 8.0, y - 39.0), (x + 70.0, y - 58.0), 1.2, PAPER);
+}
+
+fn fiddle(canvas: &Canvas, x: f32, y: f32, skin: Color, pose: Pose) {
+    arm(canvas, (x + 20.0, y - 40.0), (x + 56.0, y - 46.0), skin);
+    fiddle_body(canvas, x, y);
     let bow = if pose.beat.is_multiple_of(2) { pose.energy } else { 1.0 - pose.energy } * 20.0;
     canvas.inked_limb((x - 2.0 + bow, y - 16.0), (x + 40.0 + bow, y - 70.0), 2.5, PAPER);
     arm(canvas, (x - 26.0, y - 40.0), (x + bow, y - 18.0), skin);
 }
 
 fn keyboard(canvas: &Canvas, x: f32, y: f32, floor: f32, skin: Color, pose: Pose) {
+    keyboard_stand(canvas, x, floor);
+    for (side, sign) in [(0, -1.0), (1, 1.0)] {
+        let hand = floor - 56.0 + 10.0 * swing(pose, side);
+        arm(canvas, (x + sign * 30.0, y - 46.0), (x + sign * 36.0, hand), skin);
+    }
+}
+
+fn keyboard_stand(canvas: &Canvas, x: f32, floor: f32) {
     canvas.inked_limb((x - 40.0, floor - 2.0), (x + 36.0, floor - 34.0), 4.0, SILVER);
     canvas.inked_limb((x + 40.0, floor - 2.0), (x - 36.0, floor - 34.0), 4.0, SILVER);
     canvas.inked_block(x - 58.0, floor - 48.0, 116.0, 20.0, 6.0, color(0x4A3D6B));
@@ -268,10 +294,6 @@ fn keyboard(canvas: &Canvas, x: f32, y: f32, floor: f32, skin: Color, pose: Pose
         if ![2, 6, 9].contains(&key) {
             canvas.block(x - 47.0 + key as f32 * 8.0, floor - 45.0, 4.0, 7.0, INK);
         }
-    }
-    for (side, sign) in [(0, -1.0), (1, 1.0)] {
-        let hand = floor - 56.0 + 10.0 * swing(pose, side);
-        arm(canvas, (x + sign * 30.0, y - 46.0), (x + sign * 36.0, hand), skin);
     }
 }
 
@@ -282,13 +304,7 @@ fn mallet(canvas: &Canvas, from: (f32, f32), hand: (f32, f32), head: (f32, f32),
 }
 
 fn bars(canvas: &Canvas, x: f32, y: f32, floor: f32, skin: Color, pose: Pose) {
-    canvas.inked_limb((x - 46.0, floor - 2.0), (x - 46.0, floor - 30.0), 4.0, SILVER);
-    canvas.inked_limb((x + 46.0, floor - 2.0), (x + 46.0, floor - 30.0), 4.0, SILVER);
-    let tones = [CORAL, color(0xFF9B42), SUN, color(0x9BDD5E), MINT, color(0x63D3F0), color(0x5B8DFF), color(0xB18AFF)];
-    for (bar, tone) in tones.into_iter().enumerate() {
-        let tall = 28.0 - bar as f32 * 1.8;
-        canvas.inked_block(x - 59.0 + bar as f32 * 15.2, floor - 30.0 - tall / 2.0, 11.0, tall, 4.0, tone);
-    }
+    bar_frame(canvas, x, floor);
     for (side, sign) in [(0, -1.0), (1, 1.0)] {
         let down = 22.0 * swing(pose, side);
         let hand = (x + sign * 44.0, y - 58.0 + down * 0.4);
@@ -296,7 +312,24 @@ fn bars(canvas: &Canvas, x: f32, y: f32, floor: f32, skin: Color, pose: Pose) {
     }
 }
 
+fn bar_frame(canvas: &Canvas, x: f32, floor: f32) {
+    canvas.inked_limb((x - 46.0, floor - 2.0), (x - 46.0, floor - 30.0), 4.0, SILVER);
+    canvas.inked_limb((x + 46.0, floor - 2.0), (x + 46.0, floor - 30.0), 4.0, SILVER);
+    let tones = [CORAL, color(0xFF9B42), SUN, color(0x9BDD5E), MINT, color(0x63D3F0), color(0x5B8DFF), color(0xB18AFF)];
+    for (bar, tone) in tones.into_iter().enumerate() {
+        let tall = 28.0 - bar as f32 * 1.8;
+        canvas.inked_block(x - 59.0 + bar as f32 * 15.2, floor - 30.0 - tall / 2.0, 11.0, tall, 4.0, tone);
+    }
+}
+
 fn harp(canvas: &Canvas, x: f32, y: f32, skin: Color, pose: Pose) {
+    harp_frame(canvas, x, y, pose);
+    arm(canvas, (x + 20.0, y - 48.0), (x + 46.0, y - 60.0 + 16.0 * swing(pose, 0)), skin);
+    let hand = (x + 36.0, y - 30.0 - 10.0 * swing(pose, 1));
+    bent_arm(canvas, (x - 24.0, y - 40.0), (x - 2.0, y - 22.0), hand, skin);
+}
+
+fn harp_frame(canvas: &Canvas, x: f32, y: f32, pose: Pose) {
     let frame = [(x + 22.0, y - 8.0), (x + 74.0, y - 12.0), (x + 76.0, y - 114.0), (x + 32.0, y - 90.0)];
     for side in 0..4 {
         canvas.limb(frame[side], frame[(side + 1) % 4], 15.0, INK);
@@ -310,37 +343,53 @@ fn harp(canvas: &Canvas, x: f32, y: f32, skin: Color, pose: Pose) {
         let shake = if string == pose.beat % 5 { pose.energy * 3.0 } else { 0.0 };
         canvas.line((s, y - 90.0 - string as f32 * 4.0), (s + shake, y - 14.0), 1.8, PAPER);
     }
-    arm(canvas, (x + 20.0, y - 48.0), (x + 46.0, y - 60.0 + 16.0 * swing(pose, 0)), skin);
-    let hand = (x + 36.0, y - 30.0 - 10.0 * swing(pose, 1));
-    bent_arm(canvas, (x - 24.0, y - 40.0), (x - 2.0, y - 22.0), hand, skin);
 }
 
 fn bells(canvas: &Canvas, x: f32, y: f32, skin: Color, pose: Pose) {
     for (side, sign) in [(0, -1.0), (1, 1.0)] {
         let lift = 26.0 * swing(pose, side);
         let hand = (x + sign * 52.0, y - 36.0 - lift);
-        let top = hand.1 - 36.0;
         arm(canvas, (x + sign * 30.0, y - 34.0), hand, skin);
-        canvas.inked_limb(hand, (hand.0, top + 24.0), 4.0, WOOD);
-        canvas.inked_circle(hand.0, top, 12.0, SUN);
-        canvas.inked_block(hand.0 - 17.0, top + 9.0, 34.0, 9.0, 4.0, SUN);
-        canvas.block(hand.0 - 12.0, top - 1.0, 24.0, 13.0, SUN);
-        canvas.oval(hand.0 - 5.0, top - 2.0, 3.0, 6.0, fade(PAPER, 0.7));
+        hand_bell(canvas, hand);
     }
+}
+
+fn hand_bell(canvas: &Canvas, hand: (f32, f32)) {
+    let top = hand.1 - 36.0;
+    canvas.inked_limb(hand, (hand.0, top + 24.0), 4.0, WOOD);
+    canvas.inked_circle(hand.0, top, 12.0, SUN);
+    canvas.inked_block(hand.0 - 17.0, top + 9.0, 34.0, 9.0, 4.0, SUN);
+    canvas.block(hand.0 - 12.0, top - 1.0, 24.0, 13.0, SUN);
+    canvas.oval(hand.0 - 5.0, top - 2.0, 3.0, 6.0, fade(PAPER, 0.7));
 }
 
 fn flute(canvas: &Canvas, x: f32, y: f32, skin: Color, pose: Pose) {
-    let tilt = 5.0 * pose.energy;
-    canvas.inked_limb((x - 8.0, y - 62.0), (x + 70.0, y - 56.0 - tilt), 7.0, SILVER);
+    let tilt = 7.0 * pose.energy;
+    let along = |across: f32| (x + across, y - 64.0 + (across + 16.0) * (10.0 - tilt) / 88.0);
+    flute_tube(canvas, along(-16.0), along(72.0));
+    let flap = 7.0 * pose.energy;
+    let near = along(20.0 + 3.0 * swing(pose, 0));
+    noodle_arm(canvas, (x - 24.0, y - 40.0), (x - 6.0, y - 14.0 - flap), (near.0, near.1 + 5.0), skin);
+    let far = along(50.0 - 3.0 * swing(pose, 1));
+    noodle_arm(canvas, (x + 24.0, y - 38.0), (x + 56.0, y - 22.0 - flap), (far.0, far.1 + 5.0), skin);
+}
+
+fn flute_tube(canvas: &Canvas, from: (f32, f32), to: (f32, f32)) {
+    let at = |share: f32| (from.0 + (to.0 - from.0) * share, from.1 + (to.1 - from.1) * share);
+    canvas.inked_limb(from, to, 7.0, SILVER);
     for hole in 0..4 {
-        canvas.circle(x + 30.0 + hole as f32 * 10.0, y - 59.0 - tilt * 0.6, 2.0, INK);
+        let (x, y) = at(0.5 + 0.12 * hole as f32);
+        canvas.circle(x, y, 2.0, INK);
     }
-    arm(canvas, (x + 22.0, y - 36.0), (x + 34.0, y - 54.0 - swing(pose, 0) * 6.0), skin);
-    let hand = (x + 56.0, y - 49.0 - swing(pose, 1) * 6.0);
-    bent_arm(canvas, (x - 24.0, y - 38.0), (x + 4.0, y - 22.0), hand, skin);
 }
 
 fn trumpet(canvas: &Canvas, x: f32, y: f32, skin: Color, pose: Pose) {
+    let lift = 12.0 * pose.energy;
+    trumpet_horn(canvas, x, y, pose);
+    arm(canvas, (x + 20.0, y - 36.0), (x + 34.0, y - 52.0 - lift * 0.4), skin);
+}
+
+fn trumpet_horn(canvas: &Canvas, x: f32, y: f32, pose: Pose) {
     let lift = 12.0 * pose.energy;
     let (mouth, end) = ((x + 8.0, y - 60.0), (x + 58.0, y - 62.0 - lift));
     for valve in 0..3 {
@@ -351,7 +400,25 @@ fn trumpet(canvas: &Canvas, x: f32, y: f32, skin: Color, pose: Pose) {
     canvas.inked_limb(mouth, end, 7.0, SUN);
     canvas.inked_triangle((end.0 - 8.0, end.1), (end.0 + 22.0, end.1 - 19.0), (end.0 + 22.0, end.1 + 19.0), SUN);
     canvas.inked_oval(end.0 + 22.0, end.1, 5.0, 18.0, color(0xD99A1E));
-    arm(canvas, (x + 20.0, y - 36.0), (x + 34.0, y - 52.0 - lift * 0.4), skin);
+}
+
+pub fn resting(canvas: &Canvas, instrument: Instrument, seat: (f32, f32)) {
+    let (x, y) = seat;
+    let still = Pose::default();
+    match instrument {
+        Keys => keyboard_stand(&canvas.zoom(x - 12.0, y, 0.7), 0.0, 0.0),
+        Marimba => bar_frame(&canvas.zoom(x - 12.0, y, 0.68), 0.0, 0.0),
+        Harp => harp_frame(&canvas.zoom(x - 20.0, y - 40.0, 0.62), -50.0, 8.0, still),
+        Violin => fiddle_body(&canvas.zoom(x - 20.0, y - 52.0, 0.72), -40.0, 46.0),
+        Trumpet => trumpet_horn(&canvas.zoom(x - 22.0, y - 56.0, 0.7), -41.0, 61.0, still),
+        Flute => flute_tube(&canvas.zoom(x - 20.0, y - 46.0, 0.9), (-32.0, 2.0), (32.0, -4.0)),
+        Bells => {
+            let shelf = canvas.zoom(x - 20.0, y - 43.0, 0.74);
+            hand_bell(&shelf, (-17.0, 0.0));
+            hand_bell(&shelf, (19.0, 0.0));
+        }
+        _ => {}
+    }
 }
 
 fn kit(canvas: &Canvas, x: f32, y: f32, floor: f32, skin: Color, pose: Pose) {

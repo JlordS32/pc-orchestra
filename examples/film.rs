@@ -14,7 +14,7 @@ const FRAMES_PER_SECOND: usize = 30;
 const WIDTH: i32 = 1200;
 const HEIGHT: i32 = 750;
 const USAGE: &str =
-    "usage: film <video.mp4 or picture.png> <from second> <to second> [style] [bar] [help] [card <seat or drums>] [size <wide>x<high>]";
+    "usage: film <video.mp4 or picture.png> <from second> <to second> [style] [bar] [help] [card <seat or drums>] [say <message>] [size <wide>x<high>]";
 
 fn size() -> (i32, i32) {
     let asked = std::env::args().skip_while(|word| word != "size").nth(1);
@@ -90,6 +90,9 @@ async fn main() {
         "drums" => Player::Drums,
         seat => Player::Seat(seat.parse().expect(USAGE)),
     });
+    if let Some(index) = after("say") {
+        controls.say(extras[index].clone());
+    }
     let frame_of = |text: &String| (text.parse::<f64>().expect(USAGE) * FRAMES_PER_SECOND as f64) as usize;
     let (from, to) = (frame_of(from), frame_of(to));
     let picture_only = output.ends_with(".png");

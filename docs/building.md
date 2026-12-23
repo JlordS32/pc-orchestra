@@ -22,4 +22,4 @@ Both use the made-up minute in `src/rehearsal.rs`, so they never show what is ru
 
 The two numbers are the seconds to start and stop at. A name ending in `.png` saves only the last moment.
 
-The film tool also takes a style number from 0 to 3, then `bar`, `help`, `card <seat or drums>` and `size 800x1200` to try another window shape.
+The film tool also takes a style number from 0 to 3, then `bar`, `help`, `card <seat or drums>`, `say "a message"` and `size 800x1200` to try another window shape.

@@ -51,6 +51,12 @@ fn daydream(canvas: &Canvas, mood: Mood) {
         let y = 70.0 + 26.0 * (cloud % 4) as f32 + 20.0 * scatter(cloud, 3);
         puff(canvas, x, y, 0.55 + 0.45 * scatter(cloud, 4), fade(PAPER, 0.92));
     }
+    for cloud in 0..(-view.y / 80.0).max(0.0) as usize {
+        let span = view.w + 300.0;
+        let drift = scatter(cloud, 12) * span + mood.clock * (4.0 + 5.0 * scatter(cloud, 13));
+        let y = view.y + 120.0 + 80.0 * cloud as f32;
+        puff(canvas, view.x - 150.0 + drift % span, y, 0.6 + 0.7 * scatter(cloud, 14), PAPER);
+    }
     hills(canvas, 318.0, 92.0, color(0xA9DB92), 5);
     hills(canvas, 340.0, 62.0, color(0x74C181), 9);
     let first = (view.x / 190.0).floor() as i32;
@@ -116,7 +122,7 @@ fn planks(canvas: &Canvas, seam: Color) {
 
 fn bunting(canvas: &Canvas, mood: Mood) {
     let view = canvas.view();
-    let top = view.y.max(-20.0);
+    let top = view.y.max(-600.0);
     let sag = |x: f32| top + 26.0 + 22.0 * ((x / 400.0) * PI).sin().abs();
     let flags = [CORAL, SUN, MINT, color(0x8E7CF0), PAPER];
     let first = (view.x / 62.0).floor() as i32;
@@ -245,7 +251,7 @@ fn lullaby(canvas: &Canvas, mood: Mood) {
     moon(canvas, mood, mix(high, low, 126.0 / HORIZON));
     for (hanger, (x, long)) in [(120.0, 96.0), (268.0, 58.0), (932.0, 70.0), (1082.0, 108.0)].into_iter().enumerate() {
         let swing = (mood.clock * 0.8 + hanger as f32 * 2.1).sin() * 9.0;
-        let top = view.y.max(-200.0);
+        let top = view.y;
         canvas.line((x, top), (x + swing, long), 1.5, fade(PAPER, 0.5));
         star(canvas, x + swing, long + 16.0, 19.0, swing * 0.02, color(0xFFE39A));
     }
@@ -340,7 +346,7 @@ fn organ(canvas: &Canvas, mood: Mood) {
 
 fn chandelier(canvas: &Canvas, x: f32, mood: Mood) {
     let gold = color(0xF2B84B);
-    let top = canvas.view().y.max(-200.0);
+    let top = canvas.view().y;
     canvas.line((x, top), (x, 112.0), 3.0, gold);
     canvas.oval(x, 112.0, 9.0, 16.0, gold);
     for (dx, dy) in [(-58.0, 130.0), (-30.0, 142.0), (30.0, 142.0), (58.0, 130.0)] {
@@ -379,7 +385,8 @@ fn footlights(canvas: &Canvas, mood: Mood) {
 fn curtains(canvas: &Canvas, view: Rect) {
     let (red, fold, gold) = (color(0xB8294A), color(0x8C1A38), color(0xF2B84B));
     for (edge, inward) in [(view.x, 1.0), (view.right(), -1.0)] {
-        let wide = (if inward > 0.0 { -view.x } else { view.right() - WIDTH }) + 74.0;
+        let spare = if inward > 0.0 { -view.x } else { view.right() - WIDTH };
+        let wide = spare.max(0.0) + 74.0;
         for row in 0..30 {
             let y = view.y + view.h * row as f32 / 30.0;
             let next = view.y + view.h * (row + 1) as f32 / 30.0;
@@ -416,8 +423,9 @@ pub fn riser(canvas: &Canvas, style: usize, x: f32, half: f32) {
     canvas.soft_block(x - half + 6.0, 389.0, half * 2.0 - 12.0, 4.0, 2.0, theme.riser_trim);
 }
 
-pub fn empty_seat(canvas: &Canvas, style: usize, x: f32, y: f32) {
+pub fn empty_seat(canvas: &Canvas, style: usize, x: f32, y: f32, invite: f32, waiting: Color) {
     let theme = theme::of(style);
+    canvas.oval(x, y, 62.0 + 8.0 * invite, 15.0 + 2.0 * invite, fade(theme.accent, 0.22 + 0.4 * invite));
     canvas.oval(x, y, 50.0, 8.0, fade(INK, 0.22));
     for leg in [-18.0, 18.0] {
         canvas.inked_limb((x - 20.0 + leg * 0.8, y - 2.0), (x - 20.0, y - 32.0), 3.0, theme.chair);
@@ -429,5 +437,11 @@ pub fn empty_seat(canvas: &Canvas, style: usize, x: f32, y: f32) {
     for row in 0..3 {
         let line = y - 74.0 + row as f32 * 8.0;
         canvas.line((x + 14.0, line), (x + 46.0, line), 1.5, fade(INK, 0.45));
+    }
+    for (across, down) in [(20.0, -66.0), (37.0, -74.0)] {
+        let (note, head) = (x + across, y + down - 5.0 * invite);
+        canvas.oval(note, head, 5.0, 3.8, INK);
+        canvas.oval(note, head, 3.2, 2.2, waiting);
+        canvas.limb((note + 4.0, head), (note + 4.0, head - 11.0), 2.0, INK);
     }
 }

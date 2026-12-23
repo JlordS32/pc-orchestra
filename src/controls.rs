@@ -73,7 +73,7 @@ impl Controls {
         let mouse = mouse_position();
         self.still_for = if mouse != self.last_mouse { 0.0 } else { self.still_for + seconds };
         self.last_mouse = mouse;
-        let (x, y) = canvas.back(mouse.into());
+        let (x, y) = Canvas::along_bottom(canvas.font).back(mouse.into());
         let on_bar = (LEFT..RIGHT).contains(&x) && (y - MIDDLE).abs() < 24.0;
         let awake = self.still_for < HIDE_AFTER || self.dragging_volume;
         let target = if awake || on_bar { 1.0 } else { 0.0 };
@@ -151,26 +151,29 @@ impl Controls {
         if let Some(player) = self.under_mouse {
             stage.draw_card(canvas, player);
         }
+        let below = Canvas::along_bottom(canvas.font);
         if self.shown > 0.01 {
-            self.draw_bar(canvas, status);
+            self.draw_bar(&below, status);
         } else if status.hushed {
-            canvas.soft_block(WIDTH / 2.0 - 130.0, 704.0, 260.0, 32.0, 16.0, fade(INK, 0.9));
-            canvas.text("Hushed. Press Space to play", WIDTH / 2.0, 725.0, 17.0, PAPER);
+            below.soft_block(WIDTH / 2.0 - 130.0, 704.0, 260.0, 32.0, 16.0, fade(INK, 0.9));
+            below.text("Hushed. Press Space to play", WIDTH / 2.0, 725.0, 17.0, PAPER);
         }
         if let Some(seconds) = status.recorded_seconds {
-            let time = format!("{}:{:02}", seconds as u32 / 60, seconds as u32 % 60);
-            canvas.inked_block(1012.0, 70.0, 96.0, 32.0, 16.0, INK);
-            canvas.circle(1032.0, 86.0, 7.0, CORAL);
-            canvas.text(&time, 1072.0, 92.0, 17.0, PAPER);
+            draw_recording(&Canvas::top_right(canvas.font), seconds);
         }
         if self.message_left > 0.0 {
-            let width = canvas.width(&self.message, 17.0) + 44.0;
-            canvas.inked_block(600.0 - width / 2.0, 70.0, width, 36.0, 18.0, INK);
-            canvas.text(&self.message, 600.0, 94.0, 17.0, PAPER);
+            self.draw_message(&Canvas::along_top(canvas.font));
         }
         if self.helping {
-            draw_help(canvas);
+            draw_help(&Canvas::panel(canvas.font));
         }
+    }
+
+    fn draw_message(&self, canvas: &Canvas) {
+        let message = canvas.shorten(&self.message, 17.0, canvas.view().w - 80.0);
+        let width = canvas.width(&message, 17.0) + 44.0;
+        canvas.inked_block(600.0 - width / 2.0, 12.0, width, 36.0, 18.0, INK);
+        canvas.text(&message, 600.0, 36.0, 17.0, PAPER);
     }
 
     fn draw_bar(&self, canvas: &Canvas, status: &Status) {
@@ -213,6 +216,13 @@ impl Controls {
         bar.circle(HELP, MIDDLE, 14.0, fade(PAPER, 0.18));
         bar.text("?", HELP, MIDDLE + 7.0, 20.0, PAPER);
     }
+}
+
+fn draw_recording(canvas: &Canvas, seconds: f32) {
+    let time = format!("{}:{:02}", seconds as u32 / 60, seconds as u32 % 60);
+    canvas.inked_block(1090.0, 14.0, 96.0, 32.0, 16.0, INK);
+    canvas.circle(1110.0, 30.0, 7.0, CORAL);
+    canvas.text(&time, 1150.0, 36.0, 17.0, PAPER);
 }
 
 fn draw_help(canvas: &Canvas) {
