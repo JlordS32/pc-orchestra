@@ -83,14 +83,17 @@ pub fn adapters() -> Option<HashMap<u64, u64>> {
         return None;
     }
     let rows = unsafe { std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize) };
-    let adapters = rows
-        .iter()
-        .filter(|row| {
-            let flags = row.InterfaceAndOperStatusFlags._bitfield;
-            row.OperStatus == IfOperStatusUp && flags & HARDWARE != 0 && flags & FILTER == 0
-        })
-        .map(|row| (unsafe { row.InterfaceLuid.Value }, row.InOctets + row.OutOctets))
-        .collect();
+    let mut adapters: HashMap<u64, u64> = HashMap::new();
+    for row in rows {
+        let flags = row.InterfaceAndOperStatusFlags._bitfield;
+        if row.OperStatus != IfOperStatusUp || flags & HARDWARE == 0 || flags & FILTER != 0 {
+            continue;
+        }
+        let address = row.PhysicalAddress[..8].iter().fold(0, |address, byte| address << 8 | *byte as u64);
+        let key = if address == 0 { unsafe { row.InterfaceLuid.Value } } else { address };
+        let bytes = adapters.entry(key).or_default();
+        *bytes = (*bytes).max(row.InOctets + row.OutOctets);
+    }
     unsafe { FreeMibTable(table.cast()) };
     Some(adapters)
 }
