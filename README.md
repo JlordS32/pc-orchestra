@@ -7,6 +7,8 @@
 
 <p align="center"><b>Your PC has been busy all day. Now you can hear it play.</b></p>
 
+<p align="center"><a href="https://github.com/JlordS32/pc-orchestra/releases"><b>Download for Windows, Linux or Mac</b></a></p>
+
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-45D6B0" alt="MIT licence"></a>
   <img src="https://img.shields.io/badge/built_with-Rust-FF6B5E" alt="Built with Rust">
@@ -32,28 +34,16 @@ PC Orchestra turns what your computer is doing into a live band. Leave it open w
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/pictures/daydream.png" alt="Daydream style: a sunny meadow"></td>
-    <td width="50%"><img src="docs/pictures/night-drive.png" alt="Night Drive style: a neon city at sunset"></td>
+    <td width="50%" align="center"><img src="docs/pictures/daydream.png" alt="Daydream style: a sunny meadow"><br><b>Daydream</b></td>
+    <td width="50%" align="center"><img src="docs/pictures/night-drive.png" alt="Night Drive style: a neon city at sunset"><br><b>Night Drive</b></td>
   </tr>
   <tr>
-    <td align="center"><b>Daydream</b></td>
-    <td align="center"><b>Night Drive</b></td>
+    <td width="50%" align="center"><img src="docs/pictures/lullaby.png" alt="Lullaby style: a sleeping moon and stars"><br><b>Lullaby</b></td>
+    <td width="50%" align="center"><img src="docs/pictures/grand-finale.png" alt="Grand Finale style: a concert hall with a gold organ"><br><b>Grand Finale</b></td>
   </tr>
   <tr>
-    <td><img src="docs/pictures/lullaby.png" alt="Lullaby style: a sleeping moon and stars"></td>
-    <td><img src="docs/pictures/grand-finale.png" alt="Grand Finale style: a concert hall with a gold organ"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Lullaby</b></td>
-    <td align="center"><b>Grand Finale</b></td>
-  </tr>
-  <tr>
-    <td><img src="docs/pictures/hover-card.png" alt="The card shown when you point at a player"></td>
-    <td><img src="docs/pictures/help.png" alt="The help panel"></td>
-  </tr>
-  <tr>
-    <td align="center">Point at a player to see its last minute</td>
-    <td align="center">Press F1 for help</td>
+    <td width="50%" align="center"><img src="docs/pictures/hover-card.png" alt="The card shown when you point at a player"><br>Point at a player to see its last minute</td>
+    <td width="50%" align="center"><img src="docs/pictures/help.png" alt="The help panel"><br>Press F1 for help</td>
   </tr>
 </table>
 
