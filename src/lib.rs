@@ -1,0 +1,13 @@
+pub mod activity;
+pub mod band;
+pub mod instruments;
+pub mod meter;
+pub mod musicians;
+pub mod paint;
+pub mod rehearsal;
+pub mod reverb;
+pub mod score;
+pub mod seats;
+pub mod speaker;
+pub mod stage;
+pub mod synth;

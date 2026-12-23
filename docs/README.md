@@ -1,0 +1,10 @@
+# Docs
+
+The code has no comments, so these pages are where everything is explained.
+
+| Page | What it covers |
+| --- | --- |
+| [Measuring](measuring.md) | How the app reads the processor, disk and each app's internet use, and how exact that is |
+| [Music](music.md) | How numbers become notes, and how each instrument is made |
+| [Code map](code-map.md) | What each file does and how they connect |
+| [Building and testing](building.md) | Building, testing, taking pictures and making films |

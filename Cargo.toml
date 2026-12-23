@@ -1,0 +1,30 @@
+[package]
+name = "pc-orchestra"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Hear your PC as a live band"
+build = "build.rs"
+
+[dependencies]
+cpal = "0.18.2"
+macroquad = { version = "0.4", default-features = false }
+
+[profile.release]
+lto = true
+strip = true
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = [
+    "Wdk_System_SystemInformation",
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Performance",
+    "Win32_System_Threading",
+] }
+
+[build-dependencies]
+winresource = "0.1"
