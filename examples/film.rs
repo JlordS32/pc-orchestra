@@ -32,7 +32,7 @@ impl Film {
         let encoder = Command::new("ffmpeg")
             .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba"])
             .args(["-s", &format!("{WIDTH}x{HEIGHT}"), "-r", &FRAMES_PER_SECOND.to_string(), "-i", "-"])
-            .args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"])
+            .args(["-vf", "vflip", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"])
             .arg(format!("{output}.silent.mp4"))
             .stdin(Stdio::piped())
             .spawn()

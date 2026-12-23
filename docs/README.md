@@ -8,3 +8,4 @@ The code has no comments, so these pages are where everything is explained.
 | [Music](music.md) | How numbers become notes, and how each instrument is made |
 | [Code map](code-map.md) | What each file does and how they connect |
 | [Building and testing](building.md) | Building, testing, taking pictures and making films |
+| [Plan](plan.md) | What 1.0 adds and what waits |
