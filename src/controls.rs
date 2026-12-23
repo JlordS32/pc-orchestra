@@ -2,20 +2,21 @@ use crate::band::{Band, Player};
 use crate::paint::*;
 use crate::stage::Stage;
 use crate::styles::STYLES;
+use crate::theme;
 use macroquad::prelude::*;
 
 const HIDE_AFTER: f32 = 2.5;
 const MIDDLE: f32 = 720.0;
-const LEFT: f32 = 262.0;
-const RIGHT: f32 = 938.0;
-const HUSH: f32 = 294.0;
-const VOLUME: (f32, f32) = (330.0, 450.0);
-const PREVIOUS: f32 = 496.0;
+const LEFT: f32 = 246.0;
+const RIGHT: f32 = 954.0;
+const HUSH: f32 = 278.0;
+const VOLUME: (f32, f32) = (318.0, 438.0);
+const PREVIOUS: f32 = 492.0;
 const STYLE: f32 = 592.0;
-const NEXT: f32 = 688.0;
+const NEXT: f32 = 692.0;
 const RECORD: f32 = 756.0;
-const FULL_SCREEN: f32 = 850.0;
-const HELP: f32 = 904.0;
+const FULL_SCREEN: f32 = 866.0;
+const HELP: f32 = 918.0;
 const VOLUME_STEP: f32 = 0.05;
 const MESSAGE_SECONDS: f32 = 6.0;
 
@@ -153,18 +154,19 @@ impl Controls {
         if self.shown > 0.01 {
             self.draw_bar(canvas, status);
         } else if status.hushed {
-            canvas.text("Hushed. Press Space to play", WIDTH / 2.0, 724.0, 17.0, SOFT);
+            canvas.soft_block(WIDTH / 2.0 - 130.0, 704.0, 260.0, 32.0, 16.0, fade(INK, 0.9));
+            canvas.text("Hushed. Press Space to play", WIDTH / 2.0, 725.0, 17.0, PAPER);
         }
         if let Some(seconds) = status.recorded_seconds {
             let time = format!("{}:{:02}", seconds as u32 / 60, seconds as u32 % 60);
-            canvas.soft_block(1020.0, 66.0, 96.0, 32.0, 16.0, INK);
-            canvas.circle(1040.0, 82.0, 7.0, CURTAIN);
-            canvas.text(&time, 1080.0, 88.0, 17.0, PAPER);
+            canvas.inked_block(1012.0, 70.0, 96.0, 32.0, 16.0, INK);
+            canvas.circle(1032.0, 86.0, 7.0, CORAL);
+            canvas.text(&time, 1072.0, 92.0, 17.0, PAPER);
         }
         if self.message_left > 0.0 {
             let width = canvas.width(&self.message, 17.0) + 44.0;
-            canvas.soft_block(600.0 - width / 2.0, 66.0, width, 36.0, 18.0, INK);
-            canvas.text(&self.message, 600.0, 90.0, 17.0, PAPER);
+            canvas.inked_block(600.0 - width / 2.0, 70.0, width, 36.0, 18.0, INK);
+            canvas.text(&self.message, 600.0, 94.0, 17.0, PAPER);
         }
         if self.helping {
             draw_help(canvas);
@@ -172,53 +174,67 @@ impl Controls {
     }
 
     fn draw_bar(&self, canvas: &Canvas, status: &Status) {
+        let accent = theme::of(status.style).accent;
         let bar = canvas.zoom(0.0, (1.0 - self.shown) * 70.0, 1.0);
-        bar.soft_block(LEFT, MIDDLE - 24.0, RIGHT - LEFT, 48.0, 24.0, INK);
-        draw_speaker(&bar, HUSH, MIDDLE, 1.0, !status.hushed);
+        bar.soft_block(LEFT, MIDDLE - 19.0, RIGHT - LEFT, 50.0, 25.0, fade(INK, 0.3));
+        bar.inked_block(LEFT, MIDDLE - 25.0, RIGHT - LEFT, 50.0, 25.0, INK);
+        bar.circle(HUSH, MIDDLE, 20.0, accent);
+        draw_speaker(&bar, HUSH, MIDDLE, 0.85, !status.hushed, INK);
         let level = VOLUME.0 + (VOLUME.1 - VOLUME.0) * status.volume;
-        bar.soft_block(VOLUME.0, MIDDLE - 3.0, VOLUME.1 - VOLUME.0, 6.0, 3.0, RISER);
-        bar.soft_block(VOLUME.0, MIDDLE - 3.0, (level - VOLUME.0).max(6.0), 6.0, 3.0, METAL);
+        bar.soft_block(VOLUME.0, MIDDLE - 3.0, VOLUME.1 - VOLUME.0, 6.0, 3.0, fade(PAPER, 0.2));
+        bar.soft_block(VOLUME.0, MIDDLE - 3.0, (level - VOLUME.0).max(6.0), 6.0, 3.0, accent);
         bar.circle(level, MIDDLE, 9.0, PAPER);
-        for (x, side) in [(PREVIOUS, -1.0), (NEXT, 1.0)] {
-            bar.triangle(
-                (x + 7.0 * side, MIDDLE),
-                (x - 5.0 * side, MIDDLE - 8.0),
-                (x - 5.0 * side, MIDDLE + 8.0),
-                PAPER,
-            );
+        for divider in [462.0, 722.0] {
+            bar.block(divider, MIDDLE - 14.0, 2.0, 28.0, fade(PAPER, 0.15));
         }
-        bar.text(STYLES[status.style].name, STYLE, MIDDLE + 7.0, 20.0, PAPER);
+        for (x, side) in [(PREVIOUS, -1.0), (NEXT, 1.0)] {
+            let (tip, back) = ((x + 5.0 * side, MIDDLE), x - 3.0 * side);
+            bar.limb((back, MIDDLE - 8.0), tip, 4.0, PAPER);
+            bar.limb(tip, (back, MIDDLE + 8.0), 4.0, PAPER);
+        }
+        bar.text(STYLES[status.style].name, STYLE, MIDDLE + 3.0, 21.0, PAPER);
+        for style in 0..STYLES.len() {
+            let x = STYLE + (style as f32 - (STYLES.len() - 1) as f32 / 2.0) * 13.0;
+            let (size, color) = if style == status.style { (3.8, accent) } else { (2.6, fade(PAPER, 0.35)) };
+            bar.circle(x, MIDDLE + 15.0, size, color);
+        }
         let recording = status.recorded_seconds.is_some();
         if recording {
-            bar.block(RECORD - 8.0, MIDDLE - 8.0, 16.0, 16.0, CURTAIN);
+            bar.soft_block(RECORD - 8.0, MIDDLE - 8.0, 16.0, 16.0, 4.0, CORAL);
         } else {
-            bar.circle(RECORD, MIDDLE, 9.0, CURTAIN);
+            bar.circle(RECORD, MIDDLE, 9.0, CORAL);
         }
-        bar.text(if recording { "Stop" } else { "Record" }, RECORD + 42.0, MIDDLE + 6.0, 17.0, PAPER);
+        bar.text_from(if recording { "Stop" } else { "Record" }, RECORD + 17.0, MIDDLE + 6.0, 17.0, PAPER);
         for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-            let corner = (FULL_SCREEN + 10.0 * x, MIDDLE + 8.0 * y);
-            bar.line(corner, (corner.0 - 7.0 * x, corner.1), 3.0, PAPER);
-            bar.line(corner, (corner.0, corner.1 - 6.0 * y), 3.0, PAPER);
+            let corner = (FULL_SCREEN + 10.0 * x, MIDDLE + 9.0 * y);
+            bar.limb(corner, (corner.0 - 6.0 * x, corner.1), 3.0, PAPER);
+            bar.limb(corner, (corner.0, corner.1 - 5.0 * y), 3.0, PAPER);
         }
-        bar.circle(HELP, MIDDLE, 13.0, RISER);
+        bar.circle(HELP, MIDDLE, 14.0, fade(PAPER, 0.18));
         bar.text("?", HELP, MIDDLE + 7.0, 20.0, PAPER);
     }
 }
 
 fn draw_help(canvas: &Canvas) {
-    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), fade(INK, 0.6));
-    canvas.soft_block(290.0, 110.0, 620.0, 520.0, 24.0, INK);
-    canvas.text("Your PC is playing", 600.0, 162.0, 30.0, PAPER);
+    let view = canvas.view();
+    canvas.block(view.x, view.y, view.w, view.h, fade(INK, 0.65));
+    canvas.soft_block(286.0, 100.0, 640.0, 570.0, 28.0, fade(INK, 0.4));
+    canvas.inked_block(280.0, 88.0, 640.0, 570.0, 28.0, PAPER);
+    canvas.text("Your PC is playing", 600.0, 142.0, 34.0, INK);
     let players = [
-        ("Drums", "how busy the processor is"),
-        ("Bass", "how much the disk reads and writes"),
-        ("Voice", "how full the memory is"),
-        ("Everyone else", "an app using the internet"),
+        (CORAL, "Drums", "how busy the processor is"),
+        (color(0x5B8DFF), "Bass", "how much the disk reads and writes"),
+        (MINT, "Voice", "how full the memory is"),
+        (SUN, "Everyone else", "an app using the internet"),
     ];
-    for (row, (who, what)) in players.iter().enumerate() {
-        canvas.pair(who, what, 210.0 + row as f32 * 30.0);
+    for (row, (colour, who, what)) in players.iter().enumerate() {
+        let y = 186.0 + row as f32 * 34.0;
+        canvas.inked_circle(346.0, y - 6.0, 9.0, *colour);
+        canvas.text_from(who, 370.0, y, 19.0, INK);
+        canvas.text_from(what, 540.0, y, 19.0, mix(INK, PAPER, 0.25));
     }
-    canvas.text("Faster and fuller means busier.", 600.0, 340.0, 17.0, SOFT);
+    canvas.text("Faster and fuller means busier.", 600.0, 334.0, 17.0, mix(INK, PAPER, 0.35));
+    canvas.block(330.0, 350.0, 540.0, 2.0, fade(INK, 0.15));
     let keys = [
         ("Space", "hush or play"),
         ("Up, Down", "volume"),
@@ -229,7 +245,12 @@ fn draw_help(canvas: &Canvas) {
         ("Right-click an app", "change its instrument"),
     ];
     for (row, (key, what)) in keys.iter().enumerate() {
-        canvas.pair(key, what, 386.0 + row as f32 * 30.0);
+        let y = 386.0 + row as f32 * 34.0;
+        let wide = canvas.width(key, 16.0) + 22.0;
+        canvas.soft_block(520.0 - wide, y - 19.0, wide, 29.0, 8.0, fade(INK, 0.3));
+        canvas.soft_block(520.0 - wide, y - 19.0, wide, 26.0, 8.0, INK);
+        canvas.text(key, 520.0 - wide / 2.0, y - 1.0, 16.0, PAPER);
+        canvas.text_from(what, 540.0, y, 19.0, INK);
     }
-    canvas.text("Click anywhere to close", 600.0, 610.0, 15.0, SOFT);
+    canvas.text("Click anywhere to close", 600.0, 638.0, 15.0, mix(INK, PAPER, 0.4));
 }

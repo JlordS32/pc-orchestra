@@ -4,6 +4,8 @@ use crate::instruments::Instrument;
 use crate::musicians::{self, Pose};
 use crate::paint::*;
 use crate::seats::SEATS;
+use crate::sets::{self, Mood};
+use crate::theme;
 use macroquad::prelude::*;
 use std::collections::VecDeque;
 
@@ -13,6 +15,7 @@ const BASS: usize = SEATS + 1;
 const SINGER: usize = SEATS + 2;
 const BACK_TO_FRONT: [usize; PLAYERS] = [BASS, SINGER, DRUMS, 0, 5, 1, 4, 2, 3];
 const MOST_FLOATING: usize = 90;
+const NOTE_GAP_SECONDS: f32 = 0.24;
 const FLOAT_SECONDS: f32 = 1.2;
 const PLAYER_SIZE: f32 = 1.25;
 const ENTRANCE_SECONDS: f32 = 0.45;
@@ -30,6 +33,9 @@ const PLACES: [(f32, f32); PLAYERS] = [
 const RISERS: [(f32, f32); 3] = [(285.0, 110.0), (600.0, 160.0), (915.0, 110.0)];
 const HISTORY_SECONDS: f32 = 0.5;
 const HISTORY_LENGTH: usize = 120;
+const TAG_WIDEST: f32 = 188.0;
+const CHANGE_SECONDS: f32 = 0.5;
+const CARD_WIDTH: f32 = 284.0;
 
 #[derive(Clone, Default)]
 struct Place {
@@ -41,6 +47,7 @@ struct Place {
     pose: Pose,
     entrance: f32,
     history: VecDeque<f32>,
+    last_note: f32,
 }
 
 struct Floating {
@@ -50,6 +57,7 @@ struct Floating {
     size: f32,
     age: f32,
     color: Color,
+    pair: bool,
 }
 
 pub struct Stage {
@@ -58,9 +66,13 @@ pub struct Stage {
     clock: f32,
     until_history: f32,
     hushed: bool,
+    style: usize,
+    changing: f32,
+    mood: Mood,
 }
 
 pub struct Snapshot {
+    style: usize,
     places: [Place; PLAYERS],
     hits: Vec<Hit>,
     hushed: bool,
@@ -109,7 +121,7 @@ impl Snapshot {
                 },
             };
         }
-        Snapshot { places, hits: band.take_hits(), hushed: band.hushed }
+        Snapshot { style: band.settings.style, places, hits: band.take_hits(), hushed: band.hushed }
     }
 }
 
@@ -121,12 +133,26 @@ impl Default for Stage {
 
 impl Stage {
     pub fn new() -> Self {
-        Stage { places: Default::default(), floating: Vec::new(), clock: 0.0, until_history: 0.0, hushed: false }
+        Stage {
+            places: Default::default(),
+            floating: Vec::new(),
+            clock: 0.0,
+            until_history: 0.0,
+            hushed: false,
+            style: 0,
+            changing: 0.0,
+            mood: Mood::default(),
+        }
     }
 
     pub fn update(&mut self, snapshot: Snapshot, seconds: f32) {
         self.clock += seconds;
         self.hushed = snapshot.hushed;
+        self.changing = (self.changing - seconds / CHANGE_SECONDS).max(0.0);
+        if snapshot.style != self.style {
+            self.style = snapshot.style;
+            self.changing = 1.0;
+        }
         self.until_history -= seconds;
         let remember = self.until_history <= 0.0;
         if remember {
@@ -137,6 +163,7 @@ impl Stage {
                 new.pose = place.pose;
                 new.history = std::mem::take(&mut place.history);
                 new.entrance = place.entrance;
+                new.last_note = place.last_note;
             }
             new.entrance = (new.entrance + seconds / ENTRANCE_SECONDS).min(1.0);
             new.pose.energy *= (-seconds * 7.0).exp();
@@ -153,6 +180,7 @@ impl Stage {
         for hit in snapshot.hits {
             self.show(hit);
         }
+        self.feel(seconds);
         for note in &mut self.floating {
             note.age += seconds;
             note.y -= 46.0 * seconds;
@@ -161,26 +189,42 @@ impl Stage {
         self.floating.retain(|note| note.age < FLOAT_SECONDS);
     }
 
+    fn feel(&mut self, seconds: f32) {
+        let processor = self.places[DRUMS].loudness;
+        let mood = &mut self.mood;
+        mood.clock = self.clock;
+        mood.road += seconds * (0.25 + 1.6 * processor);
+        mood.kick = if self.hushed { 0.0 } else { self.places[DRUMS].pose.energy };
+        mood.processor = processor;
+        mood.disk = self.places[BASS].loudness;
+        mood.memory = self.places[SINGER].loudness;
+    }
+
     fn show(&mut self, hit: Hit) {
         if self.hushed {
             return;
         }
         let index = index_of(hit.player);
-        let pose = &mut self.places[index].pose;
+        let place = &mut self.places[index];
+        let pose = &mut place.pose;
         pose.beat += 1;
         pose.energy = pose.energy.max(0.35 + 0.65 * hit.note.strength);
-        if hit.note.instrument.is_drum() || self.floating.len() >= MOST_FLOATING {
+        let crowded = self.clock - place.last_note < NOTE_GAP_SECONDS || self.floating.len() >= MOST_FLOATING;
+        if hit.note.instrument.is_drum() || crowded {
             return;
         }
+        place.last_note = self.clock;
         let (x, y) = PLACES[index];
         let lean = (pose.beat as f32 * 0.618).fract() - 0.5;
+        let side = if lean < 0.0 { -1.0 } else { 1.0 };
         self.floating.push(Floating {
-            x: x + lean * 110.0,
-            y: y - 150.0,
-            drift: lean * 60.0,
-            size: 6.0 + 5.0 * hit.note.strength,
+            x: x + side * (34.0 + lean.abs() * 56.0),
+            y: y - 138.0 - lean.abs() * 30.0,
+            drift: side * (6.0 + lean.abs() * 30.0),
+            size: 5.0 + 4.0 * hit.note.strength,
             age: 0.0,
             color: musicians::color_of(hit.note.instrument),
+            pair: pose.beat.is_multiple_of(3),
         });
     }
 
@@ -190,13 +234,17 @@ impl Stage {
             let (feet_x, feet_y) = PLACES[**index];
             self.places[**index].instrument.is_some()
                 && (x - feet_x).abs() < 68.0
-                && (-140.0..55.0).contains(&(y - feet_y))
+                && (-150.0..64.0).contains(&(y - feet_y))
         };
         BACK_TO_FRONT.iter().rev().find(touches).map(|index| player_at(*index))
     }
 
     pub fn draw(&self, canvas: &Canvas) {
-        self.draw_room(canvas);
+        sets::draw(canvas, self.style, self.mood);
+        self.draw_lights(canvas);
+        for (x, wide) in RISERS {
+            sets::riser(canvas, self.style, x, wide);
+        }
         for index in BACK_TO_FRONT {
             self.draw_place(canvas, index);
         }
@@ -206,49 +254,29 @@ impl Stage {
         for index in 0..PLAYERS {
             self.draw_label(canvas, index);
         }
+        if self.places[..SEATS].iter().all(|place| place.instrument.is_none()) {
+            let waiting = "Apps join the band when they use the internet";
+            let wide = canvas.width(waiting, 18.0) + 40.0;
+            canvas.soft_block(600.0 - wide / 2.0, 644.0, wide, 36.0, 18.0, fade(INK, 0.85));
+            canvas.text(waiting, 600.0, 668.0, 18.0, PAPER);
+        }
+        if self.changing > 0.0 {
+            let view = canvas.view();
+            canvas.block(view.x, view.y, view.w, view.h, fade(INK, self.changing * self.changing));
+        }
     }
 
-    fn draw_room(&self, canvas: &Canvas) {
-        let (w, h) = (screen_width(), screen_height());
-        let back = canvas.at(0.0, 312.0).y;
-        draw_rectangle(0.0, 0.0, w, back, WALL);
-        draw_rectangle(0.0, back, w, h - back, FLOOR);
-        for (index, (x, y)) in PLACES.iter().enumerate() {
-            let place = &self.places[index];
+    fn draw_lights(&self, canvas: &Canvas) {
+        let theme = theme::of(self.style);
+        let spotlight = theme.spotlight;
+        let top = canvas.view().y.max(-110.0);
+        for (place, (x, y)) in self.places.iter().zip(PLACES) {
             if place.pose.awake {
-                let light = 0.05 + 0.10 * place.loudness + 0.06 * place.pose.energy;
-                let color = fade(PAPER, light * place.entrance);
+                let light = 0.04 + 0.07 * place.loudness + 0.05 * place.pose.energy;
                 let lamp = 600.0 + (x - 600.0) * 0.9;
-                let top = canvas.top.max(0.0) / canvas.scale;
-                canvas.triangle((lamp, -top), (x - 78.0, *y), (x + 78.0, *y), color);
-                canvas.oval(*x, *y, 78.0, 18.0, color);
+                canvas.beam((lamp, top), (x, y), 76.0, fade(spotlight, theme.beam * light * place.entrance));
+                canvas.oval(x, y, 76.0, 17.0, fade(spotlight, (light * 2.2) * place.entrance));
             }
-        }
-        for (x, wide) in RISERS {
-            canvas.soft_block(x - wide, 380.0, wide * 2.0, 68.0, 12.0, RISER_EDGE);
-            canvas.soft_block(x - wide, 372.0, wide * 2.0, 26.0, 12.0, RISER);
-        }
-        self.draw_curtains(canvas);
-    }
-
-    fn draw_curtains(&self, canvas: &Canvas) {
-        let (w, h) = (screen_width(), screen_height());
-        let fold = 26.0 * canvas.scale;
-        let side = canvas.left + 62.0 * canvas.scale;
-        let folds = (side / fold).ceil() as i32;
-        for index in 0..folds {
-            let color = if index % 2 == 0 { CURTAIN } else { CURTAIN_FOLD };
-            let x = side - (index + 1) as f32 * fold;
-            draw_rectangle(x, 0.0, fold + 1.0, h, color);
-            draw_rectangle(w - x - fold, 0.0, fold + 1.0, h, color);
-        }
-        let swag = 60.0 * canvas.scale;
-        let deep = (34.0 * canvas.scale).max(canvas.top * 0.5);
-        for index in 0..=(w / swag) as i32 {
-            let x = (index as f32 + 0.5) * swag;
-            let color = if index % 2 == 0 { CURTAIN } else { CURTAIN_FOLD };
-            draw_rectangle(x - swag / 2.0, 0.0, swag, deep, color);
-            fill_oval(vec2(x, deep), swag / 2.0, swag * 0.36, color);
         }
     }
 
@@ -256,7 +284,7 @@ impl Stage {
         let place = &self.places[index];
         let (x, y) = PLACES[index];
         let Some(instrument) = place.instrument else {
-            draw_stool(canvas, x, y);
+            sets::empty_seat(canvas, self.style, x, y);
             return;
         };
         let bounce = 1.0 + 0.25 * (place.entrance * std::f32::consts::PI).sin();
@@ -264,13 +292,15 @@ impl Stage {
         musicians::draw(&player, instrument, place.pose);
         if !place.pose.awake && !place.muted {
             let float = (self.clock * 1.6 + index as f32).sin() * 4.0;
-            player.text("z", -34.0, -104.0 + float, 22.0, SOFT);
-            player.text("z", -48.0, -122.0 - float, 16.0, SOFT);
+            for (dx, dy, size) in [(-36.0, -106.0 + float, 24.0), (-52.0, -126.0 - float, 17.0)] {
+                player.text("z", dx + 1.5, dy + 2.0, size, INK);
+                player.text("z", dx, dy, size, PAPER);
+            }
         }
         if place.muted {
-            let (x, y) = (-38.0, -104.0);
-            player.circle(x, y, 14.0, INK);
-            draw_speaker(&player, x, y, 0.62, false);
+            let (x, y) = (-40.0, -106.0);
+            player.inked_circle(x, y, 14.0, PAPER);
+            draw_speaker(&player, x, y, 0.62, false, INK);
         }
     }
 
@@ -278,63 +308,76 @@ impl Stage {
         let place = &self.places[index];
         let (x, y) = PLACES[index];
         let Some(instrument) = place.instrument else { return };
-        let lower = if index >= SEATS { 6.0 } else { 0.0 };
-        let name = canvas.shorten(&place.name, 21.0, 164.0);
+        let skin = musicians::color_of(instrument);
+        let name = canvas.shorten(&place.name, 19.0, TAG_WIDEST - 14.0);
         let part = if place.muted { "muted" } else { instrument.title() };
         let detail = format!("{part}  {}", place.detail);
-        if index >= SEATS {
-            let wide = canvas.width(&name, 21.0).max(canvas.width(&detail, 16.0)) + 12.0;
-            canvas.soft_block(x - wide / 2.0, y + 19.0, wide, 43.0, 8.0, RISER_EDGE);
+        let wide = canvas.width(&name, 19.0).max(canvas.width(&detail, 15.0)).max(86.0) + 14.0;
+        let top = y + 12.0;
+        canvas.soft_block(x - wide / 2.0, top, wide, 50.0, 12.0, fade(INK, 0.92));
+        canvas.text(&name, x, top + 20.0, 19.0, PAPER);
+        canvas.text(&detail, x, top + 37.0, 15.0, if place.muted { MIST } else { skin });
+        let meter = wide - 28.0;
+        let level = if place.muted { 0.0 } else { place.loudness.clamp(0.0, 1.0) };
+        canvas.soft_block(x - meter / 2.0, top + 42.0, meter, 4.0, 2.0, fade(PAPER, 0.18));
+        if level > 0.01 {
+            canvas.soft_block(x - meter / 2.0, top + 42.0, (meter * level).max(4.0), 4.0, 2.0, skin);
         }
-        canvas.text(&name, x, y + 32.0 + lower, 21.0, PAPER);
-        canvas.text(&detail, x, y + 52.0 + lower, 16.0, SOFT);
     }
 
     pub fn draw_card(&self, canvas: &Canvas, player: Player) {
         let index = index_of(player);
         let place = &self.places[index];
         let Some(instrument) = place.instrument else { return };
-        let (w, h) = (270.0, if index < SEATS { 176.0 } else { 154.0 });
-        let left = (PLACES[index].0 - w / 2.0).clamp(80.0, WIDTH - 80.0 - w);
-        let top = PLACES[index].1 - 150.0 - h;
-        let top = if top < 50.0 { PLACES[index].1 + 72.0 } else { top };
+        let skin = musicians::color_of(instrument);
+        let seated = index < SEATS;
+        let (w, h) = (CARD_WIDTH, if seated { 196.0 } else { 166.0 });
+        let left = (PLACES[index].0 - w / 2.0).clamp(84.0, WIDTH - 84.0 - w);
+        let top = PLACES[index].1 - 152.0 - h;
+        let top = if top < 44.0 { PLACES[index].1 + 74.0 } else { top };
         let middle = left + w / 2.0;
-        canvas.soft_block(left, top, w, h, 14.0, INK);
-        canvas.text(&canvas.shorten(&place.name, 20.0, w - 30.0), middle, top + 30.0, 20.0, PAPER);
-        canvas.text(&format!("{}  {}", instrument.title(), place.detail), middle, top + 51.0, 15.0, SOFT);
-        let bar = (w - 30.0) / HISTORY_LENGTH as f32;
-        let start = left + 15.0 + (HISTORY_LENGTH - place.history.len()) as f32 * bar;
+        canvas.soft_block(left + 7.0, top + 9.0, w, h, 18.0, fade(INK, 0.35));
+        canvas.inked_block(left, top, w, h, 18.0, PAPER);
+        canvas.soft_block(left, top, w, 56.0, 18.0, skin);
+        canvas.block(left, top + 38.0, w, 18.0, skin);
+        canvas.block(left, top + 56.0, w, OUTLINE, INK);
+        canvas.text(&canvas.shorten(&place.name, 22.0, w - 30.0), middle, top + 29.0, 22.0, INK);
+        canvas.text(&format!("{}  {}", instrument.title(), place.detail), middle, top + 48.0, 15.0, INK);
+        canvas.soft_block(left + 12.0, top + 68.0, w - 24.0, 52.0, 8.0, INK);
+        for level in [83.0, 97.0, 111.0] {
+            canvas.block(left + 18.0, top + level, w - 36.0, 1.0, fade(PAPER, 0.12));
+        }
+        let bar = (w - 36.0) / HISTORY_LENGTH as f32;
+        let start = left + 18.0 + (HISTORY_LENGTH - place.history.len()) as f32 * bar;
         for (column, loudness) in place.history.iter().enumerate() {
-            let tall = (loudness * 44.0).max(1.5);
-            let x = start + column as f32 * bar;
-            canvas.block(x, top + 108.0 - tall, bar + 0.3, tall, musicians::color_of(instrument));
+            let tall = (loudness * 42.0).max(1.5);
+            canvas.block(start + column as f32 * bar, top + 115.0 - tall, bar + 0.3, tall, skin);
         }
-        canvas.text("the last minute", middle, top + 124.0, 13.0, SOFT);
+        let quiet = mix(INK, PAPER, 0.3);
+        canvas.text("the last minute", middle, top + 136.0, 13.0, quiet);
         let click = if place.muted { "Click to unmute" } else { "Click to mute" };
-        canvas.text(click, middle, top + 145.0, 15.0, PAPER);
-        if index < SEATS {
-            canvas.text("Right-click for another instrument", middle, top + 166.0, 15.0, PAPER);
+        canvas.text(click, middle, top + 156.0, 16.0, INK);
+        if seated {
+            canvas.text("Right-click for another instrument", middle, top + 178.0, 16.0, INK);
         }
     }
-}
-
-fn draw_stool(canvas: &Canvas, x: f32, y: f32) {
-    for (foot, seat) in [(-20.0, -12.0), (20.0, 12.0), (0.0, 0.0)] {
-        canvas.line((x + foot, y), (x + seat, y - 36.0), 5.0, RISER_EDGE);
-    }
-    canvas.oval(x, y - 38.0, 26.0, 8.0, RISER);
 }
 
 fn draw_note(canvas: &Canvas, note: &Floating) {
     let left = 1.0 - note.age / FLOAT_SECONDS;
-    let color = fade(note.color, left.min(0.5) * 2.0);
+    let alpha = left.min(0.5) * 2.0;
     let r = note.size;
-    canvas.oval(note.x, note.y, r * 1.2, r * 0.9, color);
-    canvas.line((note.x + r, note.y), (note.x + r, note.y - r * 4.0), r * 0.4, color);
-    canvas.triangle(
-        (note.x + r, note.y - r * 4.0),
-        (note.x + r * 2.6, note.y - r * 2.4),
-        (note.x + r, note.y - r * 2.6),
-        color,
-    );
+    let (x, y) = (note.x, note.y);
+    for (grow, color) in [(2.5, INK), (0.0, note.color)] {
+        let color = fade(color, alpha);
+        let stem = r * 0.38 + grow * 2.0;
+        let heads: &[f32] = if note.pair { &[0.0, 2.8] } else { &[0.0] };
+        for head in heads {
+            let across = x + head * r;
+            canvas.oval(across, y, r * 1.15 + grow, r * 0.85 + grow, color);
+            canvas.limb((across + r * 0.9, y), (across + r * 0.9, y - r * 3.6), stem, color);
+        }
+        let flag = if note.pair { (x + r * 3.7, y - r * 3.6) } else { (x + r * 2.3, y - r * 2.2) };
+        canvas.limb((x + r * 0.9, y - r * 3.6), flag, r * 0.7 + grow * 2.0, color);
+    }
 }

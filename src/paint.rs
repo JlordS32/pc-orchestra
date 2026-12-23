@@ -1,21 +1,19 @@
+use macroquad::models::{Mesh, Vertex};
 use macroquad::prelude::*;
 
 pub const WIDTH: f32 = 1200.0;
 pub const HEIGHT: f32 = 750.0;
+pub const OUTLINE: f32 = 3.5;
+const SMALLEST_LETTERS: f32 = 10.0;
 
-pub const NIGHT: Color = color(0x1D1535);
-pub const WALL: Color = color(0x2A1F4A);
-pub const FLOOR: Color = color(0x443066);
-pub const RISER: Color = color(0x57407F);
-pub const RISER_EDGE: Color = color(0x35254F);
-pub const CURTAIN: Color = color(0xB3344F);
-pub const CURTAIN_FOLD: Color = color(0x8E2440);
-pub const INK: Color = color(0x20172F);
-pub const PAPER: Color = color(0xFFF6E9);
-pub const SOFT: Color = color(0xC5B5E3);
-pub const METAL: Color = color(0xFFD166);
-pub const WOOD: Color = color(0xA5633A);
-pub const SILVER: Color = color(0xDCE3F0);
+pub const INK: Color = color(0x241A36);
+pub const PAPER: Color = color(0xFFF7EA);
+pub const MIST: Color = color(0xBDB3D6);
+pub const CORAL: Color = color(0xFF6B5E);
+pub const SUN: Color = color(0xFFCB47);
+pub const MINT: Color = color(0x45D6B0);
+pub const WOOD: Color = color(0xB86F45);
+pub const SILVER: Color = color(0xE3E9F7);
 
 const fn part(hex: u32, shift: u32) -> f32 {
     ((hex >> shift) & 0xFF) as f32 / 255.0
@@ -30,7 +28,20 @@ pub fn fade(color: Color, alpha: f32) -> Color {
 }
 
 pub fn darker(color: Color) -> Color {
-    Color { r: color.r * 0.72, g: color.g * 0.72, b: color.b * 0.78, a: color.a }
+    Color { r: color.r * 0.76, g: color.g * 0.72, b: color.b * 0.8, a: color.a }
+}
+
+pub fn mix(from: Color, to: Color, amount: f32) -> Color {
+    let amount = amount.clamp(0.0, 1.0);
+    let step = |a: f32, b: f32| a + (b - a) * amount;
+    Color { r: step(from.r, to.r), g: step(from.g, to.g), b: step(from.b, to.b), a: step(from.a, to.a) }
+}
+
+pub fn scatter(index: usize, salt: u32) -> f32 {
+    let mut x = (index as u32).wrapping_add(salt.wrapping_mul(0x9E37_79B9)).wrapping_add(1);
+    x = (x ^ (x >> 16)).wrapping_mul(0x45D9_F3B5);
+    x = (x ^ (x >> 16)).wrapping_mul(0x45D9_F3B5);
+    (x ^ (x >> 16)) as f32 / u32::MAX as f32
 }
 
 pub fn fill_oval(center: Vec2, across: f32, down: f32, color: Color) {
@@ -70,6 +81,11 @@ impl<'a> Canvas<'a> {
         ((point.x - self.left) / self.scale, (point.y - self.top) / self.scale)
     }
 
+    pub fn view(&self) -> Rect {
+        let (left, top) = self.back(vec2(0.0, 0.0));
+        Rect::new(left, top, screen_width() / self.scale, screen_height() / self.scale)
+    }
+
     pub fn zoom(&self, x: f32, y: f32, times: f32) -> Self {
         let origin = self.at(x, y);
         Canvas { font: self.font, scale: self.scale * times, left: origin.x, top: origin.y }
@@ -84,18 +100,73 @@ impl<'a> Canvas<'a> {
         fill_oval(p, across * self.scale, down * self.scale, color);
     }
 
+    pub fn inked_circle(&self, x: f32, y: f32, radius: f32, color: Color) {
+        self.inked_oval(x, y, radius, radius, color);
+    }
+
+    pub fn inked_oval(&self, x: f32, y: f32, across: f32, down: f32, color: Color) {
+        self.oval(x, y, across + OUTLINE, down + OUTLINE, fade(INK, color.a));
+        self.oval(x, y, across, down, color);
+    }
+
     pub fn block(&self, x: f32, y: f32, w: f32, h: f32, color: Color) {
         let p = self.at(x, y);
         draw_rectangle(p.x, p.y, w * self.scale, h * self.scale, color);
     }
 
+    pub fn shaded(&self, area: Rect, top: Color, bottom: Color) {
+        let corners = [
+            ((area.left(), area.top()), top),
+            ((area.right(), area.top()), top),
+            ((area.right(), area.bottom()), bottom),
+            ((area.left(), area.bottom()), bottom),
+        ];
+        self.blend(&corners, &[0, 1, 2, 0, 2, 3]);
+    }
+
+    pub fn beam(&self, lamp: (f32, f32), foot: (f32, f32), half: f32, color: Color) {
+        let corners = [(lamp, fade(color, 0.0)), ((foot.0 - half, foot.1), color), ((foot.0 + half, foot.1), color)];
+        self.blend(&corners, &[0, 1, 2]);
+    }
+
+    fn blend(&self, corners: &[((f32, f32), Color)], indices: &[u16]) {
+        let vertices = corners
+            .iter()
+            .map(|&((x, y), color)| {
+                let p = self.at(x, y);
+                Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, color)
+            })
+            .collect();
+        draw_mesh(&Mesh { vertices, indices: indices.to_vec(), texture: None });
+    }
+
     pub fn soft_block(&self, x: f32, y: f32, w: f32, h: f32, radius: f32, color: Color) {
         let r = radius.min(w / 2.0).min(h / 2.0);
-        self.block(x + r, y, w - 2.0 * r, h, color);
-        self.block(x, y + r, r, h - 2.0 * r, color);
-        self.block(x + w - r, y + r, r, h - 2.0 * r, color);
-        for (cx, cy) in [(x + r, y + r), (x + w - r, y + r), (x + r, y + h - r), (x + w - r, y + h - r)] {
-            self.circle(cx, cy, r, color);
+        let corners = [(x + w - r, y + h - r), (x + r, y + h - r), (x + r, y + r), (x + w - r, y + r)];
+        let mut points = Vec::with_capacity(36);
+        for (quarter, (cx, cy)) in corners.into_iter().enumerate() {
+            for step in 0..=8 {
+                let angle = (quarter as f32 + step as f32 / 8.0) * std::f32::consts::FRAC_PI_2;
+                points.push((cx + r * angle.cos(), cy + r * angle.sin()));
+            }
+        }
+        self.shape(&points, color);
+    }
+
+    pub fn inked_block(&self, x: f32, y: f32, w: f32, h: f32, radius: f32, color: Color) {
+        let o = OUTLINE;
+        self.soft_block(x - o, y - o, w + 2.0 * o, h + 2.0 * o, radius + o, fade(INK, color.a));
+        self.soft_block(x, y, w, h, radius, color);
+    }
+
+    pub fn shape(&self, points: &[(f32, f32)], color: Color) {
+        let count = points.len() as f32;
+        let sum = points.iter().fold((0.0, 0.0), |sum, p| (sum.0 + p.0, sum.1 + p.1));
+        let middle = self.at(sum.0 / count, sum.1 / count);
+        let mut previous = points[points.len() - 1];
+        for &point in points {
+            draw_triangle(middle, self.at(previous.0, previous.1), self.at(point.0, point.1), color);
+            previous = point;
         }
     }
 
@@ -110,32 +181,45 @@ impl<'a> Canvas<'a> {
         self.circle(to.0, to.1, thickness / 2.0, color);
     }
 
+    pub fn inked_limb(&self, from: (f32, f32), to: (f32, f32), thickness: f32, color: Color) {
+        self.limb(from, to, thickness + 2.0 * OUTLINE, fade(INK, color.a));
+        self.limb(from, to, thickness, color);
+    }
+
     pub fn triangle(&self, a: (f32, f32), b: (f32, f32), c: (f32, f32), color: Color) {
         draw_triangle(self.at(a.0, a.1), self.at(b.0, b.1), self.at(c.0, c.1), color);
     }
 
+    pub fn inked_triangle(&self, a: (f32, f32), b: (f32, f32), c: (f32, f32), color: Color) {
+        self.triangle(a, b, c, color);
+        for (from, to) in [(a, b), (b, c), (c, a)] {
+            self.limb(from, to, OUTLINE, fade(INK, color.a));
+        }
+    }
+
     pub fn text(&self, text: &str, center: f32, baseline: f32, size: f32, color: Color) {
-        let pixels = (size * self.scale).round().max(1.0) as u16;
-        let width = measure_text(text, Some(self.font), pixels, 1.0).width;
-        let p = self.at(center, baseline);
+        let width = self.width(text, size);
+        self.text_from(text, center - width / 2.0, baseline, size, color);
+    }
+
+    pub fn text_from(&self, text: &str, left: f32, baseline: f32, size: f32, color: Color) {
+        let pixels = self.pixels(size);
+        let p = self.at(left, baseline);
         let params = TextParams { font: Some(self.font), font_size: pixels, color, ..Default::default() };
-        draw_text_ex(text, (p.x - width / 2.0).round(), p.y.round(), params);
+        draw_text_ex(text, p.x.round(), p.y.round(), params);
+    }
+
+    fn pixels(&self, size: f32) -> u16 {
+        (size * self.scale).round().max(SMALLEST_LETTERS) as u16
     }
 
     pub fn width(&self, text: &str, size: f32) -> f32 {
-        let pixels = (size * self.scale).round().max(1.0) as u16;
+        let pixels = self.pixels(size);
         measure_text(text, Some(self.font), pixels, 1.0).width / self.scale
     }
 
-    pub fn pair(&self, first: &str, second: &str, baseline: f32) {
-        let middle = 560.0;
-        self.text(first, middle - 12.0 - self.width(first, 18.0) / 2.0, baseline, 18.0, METAL);
-        self.text(second, middle + 12.0 + self.width(second, 18.0) / 2.0, baseline, 18.0, PAPER);
-    }
-
     pub fn shorten(&self, text: &str, size: f32, widest: f32) -> String {
-        let pixels = (size * self.scale).round().max(1.0) as u16;
-        let fits = |text: &str| measure_text(text, Some(self.font), pixels, 1.0).width <= widest * self.scale;
+        let fits = |text: &str| self.width(text, size) <= widest;
         if fits(text) {
             return text.to_string();
         }
@@ -150,16 +234,16 @@ impl<'a> Canvas<'a> {
     }
 }
 
-pub fn draw_speaker(canvas: &Canvas, x: f32, y: f32, size: f32, on: bool) {
+pub fn draw_speaker(canvas: &Canvas, x: f32, y: f32, size: f32, on: bool, color: Color) {
     let at = |dx: f32, dy: f32| (x + dx * size, y + dy * size);
     let (left, top) = at(-13.0, -5.0);
-    canvas.block(left, top, 8.0 * size, 10.0 * size, PAPER);
-    canvas.triangle(at(-9.0, 0.0), at(1.0, -11.0), at(1.0, 11.0), PAPER);
+    canvas.block(left, top, 8.0 * size, 10.0 * size, color);
+    canvas.triangle(at(-9.0, 0.0), at(1.0, -11.0), at(1.0, 11.0), color);
     if on {
-        canvas.line(at(6.0, -5.0), at(6.0, 5.0), 3.0 * size, PAPER);
-        canvas.line(at(12.0, -9.0), at(12.0, 9.0), 3.0 * size, PAPER);
+        canvas.limb(at(6.0, -4.0), at(6.0, 4.0), 3.0 * size, color);
+        canvas.limb(at(12.0, -8.0), at(12.0, 8.0), 3.0 * size, color);
     } else {
-        canvas.line(at(5.0, -5.0), at(14.0, 5.0), 3.0 * size, PAPER);
-        canvas.line(at(14.0, -5.0), at(5.0, 5.0), 3.0 * size, PAPER);
+        canvas.limb(at(5.0, -5.0), at(14.0, 5.0), 3.0 * size, color);
+        canvas.limb(at(14.0, -5.0), at(5.0, 5.0), 3.0 * size, color);
     }
 }

@@ -14,13 +14,21 @@ const FRAMES_PER_SECOND: usize = 30;
 const WIDTH: i32 = 1200;
 const HEIGHT: i32 = 750;
 const USAGE: &str =
-    "usage: film <video.mp4 or picture.png> <from second> <to second> [style] [bar] [help] [card <seat>]";
+    "usage: film <video.mp4 or picture.png> <from second> <to second> [style] [bar] [help] [card <seat or drums>] [size <wide>x<high>]";
+
+fn size() -> (i32, i32) {
+    let asked = std::env::args().skip_while(|word| word != "size").nth(1);
+    let Some(asked) = asked else { return (WIDTH, HEIGHT) };
+    let (wide, high) = asked.split_once('x').expect(USAGE);
+    (wide.parse().expect(USAGE), high.parse().expect(USAGE))
+}
 
 fn window() -> Conf {
+    let (wide, high) = size();
     Conf {
         window_title: "PC Orchestra film".to_string(),
-        window_width: WIDTH,
-        window_height: HEIGHT,
+        window_width: wide,
+        window_height: high,
         ..Default::default()
     }
 }
@@ -35,7 +43,7 @@ impl Film {
     fn start(output: String) -> Self {
         let encoder = Command::new("ffmpeg")
             .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba"])
-            .args(["-s", &format!("{WIDTH}x{HEIGHT}"), "-r", &FRAMES_PER_SECOND.to_string(), "-i", "-"])
+            .args(["-s", &format!("{}x{}", size().0, size().1), "-r", &FRAMES_PER_SECOND.to_string(), "-i", "-"])
             .args(["-vf", "vflip", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"])
             .arg(format!("{output}.silent.mp4"))
             .stdin(Stdio::piped())
@@ -78,7 +86,10 @@ async fn main() {
     let mut controls = Controls::default();
     controls.helping = after("help").is_some();
     controls.shown = if after("bar").is_some() { 1.0 } else { 0.0 };
-    controls.under_mouse = after("card").map(|index| Player::Seat(extras[index].parse().expect(USAGE)));
+    controls.under_mouse = after("card").map(|index| match extras[index].as_str() {
+        "drums" => Player::Drums,
+        seat => Player::Seat(seat.parse().expect(USAGE)),
+    });
     let frame_of = |text: &String| (text.parse::<f64>().expect(USAGE) * FRAMES_PER_SECOND as f64) as usize;
     let (from, to) = (frame_of(from), frame_of(to));
     let picture_only = output.ends_with(".png");
@@ -88,8 +99,9 @@ async fn main() {
     let font = load_ttf_font_from_bytes(include_bytes!("../assets/font.ttf")).expect("the font loads");
     let mut stage = Stage::new();
     let settings = RenderTargetParams { sample_count: 4, depth: false };
-    let target = render_target_ex(WIDTH as u32, HEIGHT as u32, settings);
-    let mut camera = Camera2D::from_display_rect(Rect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    let (wide, high) = size();
+    let target = render_target_ex(wide as u32, high as u32, settings);
+    let mut camera = Camera2D::from_display_rect(Rect::new(0.0, 0.0, wide as f32, high as f32));
     camera.render_target = Some(target.clone());
 
     for frame in 0..=to {
