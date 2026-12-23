@@ -30,14 +30,13 @@ impl Synth {
         let (mut left, mut right, mut wet) = (0.0, 0.0, 0.0);
         self.duck *= 1.0 - 9.0 / self.rate;
         for voice in &mut self.voices {
-            let mut sound = voice.next(self.rate);
+            let mut sound = voice.next_sample(self.rate);
             if !voice.instrument.is_drum() {
                 sound *= 1.0 - self.duck;
             }
-            let angle = (voice.pan + 1.0) * std::f32::consts::FRAC_PI_4;
-            left += sound * angle.cos();
-            right += sound * angle.sin();
-            wet += sound * voice.instrument.reverb();
+            left += sound * voice.left;
+            right += sound * voice.right;
+            wet += sound * voice.reverb;
         }
         self.voices.retain(|voice| !voice.is_over());
         let (wet_left, wet_right) = self.reverb.run(wet);

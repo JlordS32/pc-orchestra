@@ -3,6 +3,8 @@ use crate::speaker::SharedBand;
 use std::sync::PoisonError;
 use std::time::Duration;
 
+mod traffic;
+
 #[cfg(windows)]
 mod connections;
 #[cfg(windows)]
@@ -11,20 +13,28 @@ mod names;
 mod system;
 #[cfg(windows)]
 mod windows;
-
 #[cfg(windows)]
-use windows::Meter as SystemMeter;
+use windows as this_system;
 
-#[cfg(not(windows))]
-use practice::Meter as SystemMeter;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+mod sockets;
+#[cfg(target_os = "linux")]
+use linux as this_system;
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as this_system;
 
 const BETWEEN_READINGS: Duration = Duration::from_millis(200);
 
-pub struct Meter(SystemMeter);
+pub struct Meter(this_system::Meter);
 
 impl Meter {
     pub fn new() -> Self {
-        Meter(SystemMeter::new())
+        Meter(this_system::Meter::new())
     }
 
     pub fn read(&mut self) -> Activity {
@@ -49,21 +59,20 @@ pub fn listen(band: SharedBand) {
     });
 }
 
-#[cfg(not(windows))]
-mod practice {
-    use crate::activity::Activity;
-    use crate::rehearsal;
-    use std::time::Instant;
+pub(crate) fn tidy(file: &str) -> String {
+    let stem = file.strip_suffix(".exe").unwrap_or(file);
+    let mut letters = stem.chars();
+    letters.next().map_or(String::new(), |first| first.to_uppercase().chain(letters).collect())
+}
 
-    pub struct Meter(Instant);
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    impl Meter {
-        pub fn new() -> Self {
-            Meter(Instant::now())
-        }
-
-        pub fn read(&mut self) -> Activity {
-            rehearsal::activity_at(self.0.elapsed().as_secs_f64())
-        }
+    #[test]
+    fn file_names_are_tidied() {
+        assert_eq!(tidy("steam.exe"), "Steam");
+        assert_eq!(tidy("node"), "Node");
+        assert_eq!(tidy(""), "");
     }
 }

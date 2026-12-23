@@ -1,11 +1,13 @@
+use std::collections::HashMap;
 use std::mem::{offset_of, zeroed};
 use std::ptr::{null_mut, read_unaligned};
 use windows_sys::Wdk::System::SystemInformation::{NtQuerySystemInformation, SystemProcessInformation};
-use windows_sys::Win32::Foundation::FILETIME;
+use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
 use windows_sys::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2};
 use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows_sys::Win32::System::Performance::*;
-use windows_sys::Win32::System::Threading::GetSystemTimes;
+use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows_sys::Win32::System::Threading::{GetSystemTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 
 const TOO_SMALL: i32 = 0xC000_0004_u32 as i32;
 const HARDWARE: u8 = 1;
@@ -21,18 +23,19 @@ struct ProcessRow {
     name: *const u16,
     priority: i32,
     id: usize,
-    before_traffic: [u64; 20],
-    other_bytes: u64,
+    before_operations: [u64; 17],
+    other_operations: u64,
+    bytes: [u64; 3],
 }
 
 const _: () = assert!(offset_of!(ProcessRow, name_bytes) == 56);
 const _: () = assert!(offset_of!(ProcessRow, id) == 80);
-const _: () = assert!(offset_of!(ProcessRow, other_bytes) == 248);
+const _: () = assert!(offset_of!(ProcessRow, other_operations) == 224);
 
 pub struct Process {
     pub id: u32,
     pub file: String,
-    pub other_bytes: u64,
+    pub other_operations: u64,
 }
 
 pub fn wide(text: &str) -> Vec<u16> {
@@ -65,7 +68,7 @@ fn read_processes(buffer: &[u64]) -> Vec<Process> {
         } else {
             String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(row.name, row.name_bytes as usize / 2) })
         };
-        found.push(Process { id: row.id as u32, file, other_bytes: row.other_bytes });
+        found.push(Process { id: row.id as u32, file, other_operations: row.other_operations });
         if row.next == 0 {
             break;
         }
@@ -74,22 +77,55 @@ fn read_processes(buffer: &[u64]) -> Vec<Process> {
     found
 }
 
-pub fn network_bytes() -> u64 {
+pub fn adapters() -> Option<HashMap<u64, u64>> {
     let mut table: *mut MIB_IF_TABLE2 = null_mut();
     if unsafe { GetIfTable2(&mut table) } != 0 || table.is_null() {
-        return 0;
+        return None;
     }
     let rows = unsafe { std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize) };
-    let bytes = rows
+    let adapters = rows
         .iter()
         .filter(|row| {
             let flags = row.InterfaceAndOperStatusFlags._bitfield;
             row.OperStatus == IfOperStatusUp && flags & HARDWARE != 0 && flags & FILTER == 0
         })
-        .map(|row| row.InOctets + row.OutOctets)
-        .sum();
+        .map(|row| (unsafe { row.InterfaceLuid.Value }, row.InOctets + row.OutOctets))
+        .collect();
     unsafe { FreeMibTable(table.cast()) };
-    bytes
+    Some(adapters)
+}
+
+#[link(name = "ntdll")]
+extern "system" {
+    fn NtQueryInformationProcess(process: HANDLE, what: i32, out: *mut u64, size: u32, used: *mut u32) -> i32;
+}
+
+const PROCESS_ENERGY_VALUES: i32 = 76;
+const NETWORK_BYTES: usize = 11;
+
+pub fn network_bytes_of(process: u32) -> Option<u64> {
+    let mut values = [0u64; 54];
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process);
+        if handle.is_null() {
+            return None;
+        }
+        let size = size_of_val(&values) as u32;
+        let status = NtQueryInformationProcess(handle, PROCESS_ENERGY_VALUES, values.as_mut_ptr(), size, null_mut());
+        CloseHandle(handle);
+        (status >= 0).then(|| values[NETWORK_BYTES])
+    }
+}
+
+pub fn memory_used() -> f64 {
+    unsafe {
+        let mut memory = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..zeroed() };
+        GlobalMemoryStatusEx(&mut memory);
+        if memory.ullTotalPhys == 0 {
+            return 0.0;
+        }
+        1.0 - memory.ullAvailPhys as f64 / memory.ullTotalPhys as f64
+    }
 }
 
 pub struct ProcessorClock {

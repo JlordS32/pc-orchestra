@@ -11,8 +11,9 @@ fn main() {
         let apps: Vec<String> =
             now.apps.iter().map(|app| format!("{} {}", app.name, speed_label(app.bytes_per_second))).collect();
         println!(
-            "processor {:.0}%, disk {}, apps: {}",
+            "processor {:.0}%, memory {:.0}%, disk {}, apps: {}",
             now.processor * 100.0,
+            now.memory * 100.0,
             speed_label(now.disk_bytes_per_second),
             apps.join(", ")
         );

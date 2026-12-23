@@ -66,6 +66,10 @@ impl<'a> Canvas<'a> {
         vec2(self.left + x * self.scale, self.top + y * self.scale)
     }
 
+    pub fn back(&self, point: Vec2) -> (f32, f32) {
+        ((point.x - self.left) / self.scale, (point.y - self.top) / self.scale)
+    }
+
     pub fn zoom(&self, x: f32, y: f32, times: f32) -> Self {
         let origin = self.at(x, y);
         Canvas { font: self.font, scale: self.scale * times, left: origin.x, top: origin.y }
@@ -118,6 +122,17 @@ impl<'a> Canvas<'a> {
         draw_text_ex(text, (p.x - width / 2.0).round(), p.y.round(), params);
     }
 
+    pub fn width(&self, text: &str, size: f32) -> f32 {
+        let pixels = (size * self.scale).round().max(1.0) as u16;
+        measure_text(text, Some(self.font), pixels, 1.0).width / self.scale
+    }
+
+    pub fn pair(&self, first: &str, second: &str, baseline: f32) {
+        let middle = 560.0;
+        self.text(first, middle - 12.0 - self.width(first, 18.0) / 2.0, baseline, 18.0, METAL);
+        self.text(second, middle + 12.0 + self.width(second, 18.0) / 2.0, baseline, 18.0, PAPER);
+    }
+
     pub fn shorten(&self, text: &str, size: f32, widest: f32) -> String {
         let pixels = (size * self.scale).round().max(1.0) as u16;
         let fits = |text: &str| measure_text(text, Some(self.font), pixels, 1.0).width <= widest * self.scale;
@@ -132,5 +147,19 @@ impl<'a> Canvas<'a> {
             }
         }
         String::new()
+    }
+}
+
+pub fn draw_speaker(canvas: &Canvas, x: f32, y: f32, size: f32, on: bool) {
+    let at = |dx: f32, dy: f32| (x + dx * size, y + dy * size);
+    let (left, top) = at(-13.0, -5.0);
+    canvas.block(left, top, 8.0 * size, 10.0 * size, PAPER);
+    canvas.triangle(at(-9.0, 0.0), at(1.0, -11.0), at(1.0, 11.0), PAPER);
+    if on {
+        canvas.line(at(6.0, -5.0), at(6.0, 5.0), 3.0 * size, PAPER);
+        canvas.line(at(12.0, -9.0), at(12.0, 9.0), 3.0 * size, PAPER);
+    } else {
+        canvas.line(at(5.0, -5.0), at(14.0, 5.0), 3.0 * size, PAPER);
+        canvas.line(at(14.0, -5.0), at(5.0, 5.0), 3.0 * size, PAPER);
     }
 }

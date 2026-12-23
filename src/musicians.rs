@@ -12,8 +12,9 @@ pub struct Pose {
 
 pub fn color_of(instrument: Instrument) -> Color {
     match instrument {
-        Kick | Snare | Hat | OpenHat | Crash => color(0xFF6B5E),
+        Kick | Snare | Tom | Hat | OpenHat | Crash => color(0xFF6B5E),
         Bass => color(0x5E8BFF),
+        Choir => color(0x4FD1A5),
         Keys => color(0xFF9F45),
         Harp => color(0x5FD6E8),
         Bells => color(0xFFA6D0),
@@ -36,6 +37,7 @@ pub fn draw(canvas: &Canvas, instrument: Instrument, pose: Pose) {
     face(canvas, x, y - 70.0, pose);
     match instrument {
         Bass => upright(canvas, x, y, skin, pose),
+        Choir => microphone(canvas, x, floor, skin, pose),
         Violin => fiddle(canvas, x, y, skin, pose),
         Keys => keyboard(canvas, x, y, floor, skin, pose),
         Marimba => bars(canvas, x, y, floor, skin, pose),
@@ -43,7 +45,7 @@ pub fn draw(canvas: &Canvas, instrument: Instrument, pose: Pose) {
         Bells => bells(canvas, x, y, skin, pose),
         Flute => flute(canvas, x, y, skin, pose),
         Trumpet => trumpet(canvas, x, y, skin, pose),
-        Kick | Snare | Hat | OpenHat | Crash => kit(canvas, x, y, floor, skin, pose),
+        Kick | Snare | Tom | Hat | OpenHat | Crash => kit(canvas, x, y, floor, skin, pose),
     }
 }
 
@@ -84,6 +86,17 @@ fn upright(canvas: &Canvas, x: f32, y: f32, skin: Color, pose: Pose) {
     }
     canvas.limb((x - 26.0, y - 48.0), (c - 4.0, y - 38.0 + 10.0 * swing(pose, 0)), 11.0, darker(skin));
     canvas.limb((x + 24.0, y - 56.0), (c, y - 104.0 + 16.0 * swing(pose, 1)), 11.0, darker(skin));
+}
+
+fn microphone(canvas: &Canvas, x: f32, floor: f32, skin: Color, pose: Pose) {
+    let stand = x + 6.0;
+    canvas.line((stand, floor), (stand, floor - 44.0), 4.0, INK);
+    canvas.oval(stand, floor, 18.0, 5.0, INK);
+    canvas.line((stand, floor - 40.0), (stand, floor - 52.0), 7.0, SILVER);
+    canvas.circle(stand, floor - 54.0, 7.0, INK);
+    let sway = 10.0 * pose.energy;
+    canvas.limb((x - 28.0, floor - 42.0), (x - 50.0, floor - 34.0 - sway * 2.0), 11.0, darker(skin));
+    canvas.limb((x + 28.0, floor - 42.0), (stand + 4.0, floor - 34.0), 11.0, darker(skin));
 }
 
 fn fiddle(canvas: &Canvas, x: f32, y: f32, skin: Color, pose: Pose) {

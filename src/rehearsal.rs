@@ -47,5 +47,11 @@ pub fn activity_at(seconds: f64) -> Activity {
         (54.0, 200_000.0),
         (60.0, 0.0),
     ];
-    Activity { processor: ramp(time, &processor), disk_bytes_per_second: ramp(time, &disk), apps }
+    let memory = [(0.0, 0.35), (20.0, 0.5), (40.0, 0.88), (52.0, 0.6), (60.0, 0.35)];
+    Activity {
+        memory: ramp(time, &memory),
+        processor: ramp(time, &processor),
+        disk_bytes_per_second: ramp(time, &disk),
+        apps,
+    }
 }

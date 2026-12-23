@@ -7,6 +7,7 @@ pub struct App {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Activity {
     pub processor: f64,
+    pub memory: f64,
     pub disk_bytes_per_second: f64,
     pub apps: Vec<App>,
 }
@@ -15,6 +16,7 @@ const QUIET_NETWORK: f64 = 2_000.0;
 const LOUD_NETWORK: f64 = 20_000_000.0;
 const QUIET_DISK: f64 = 50_000.0;
 const LOUD_DISK: f64 = 500_000_000.0;
+const EMPTY_MEMORY: f64 = 0.1;
 
 fn loudness(value: f64, quiet: f64, loud: f64) -> f32 {
     if value <= quiet {
@@ -33,6 +35,10 @@ pub fn disk_loudness(bytes_per_second: f64) -> f32 {
 
 pub fn processor_loudness(processor: f64) -> f32 {
     processor.clamp(0.0, 1.0).powf(0.7) as f32
+}
+
+pub fn memory_loudness(memory: f64) -> f32 {
+    ((memory - EMPTY_MEMORY) / (1.0 - EMPTY_MEMORY)).clamp(0.0, 1.0) as f32
 }
 
 pub fn speed_label(bytes_per_second: f64) -> String {

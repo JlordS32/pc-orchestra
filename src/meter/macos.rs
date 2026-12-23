@@ -1,0 +1,177 @@
+use super::traffic::{Counters, Traffic};
+use crate::activity::Activity;
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
+use sysinfo::{Disks, Networks, System};
+
+const EVERYTHING_ELSE: &str = "System";
+const READINGS_PER_DISK_CHECK: u32 = 5;
+const LONGEST_PATH: usize = 4_096;
+
+type Processes = Arc<Mutex<HashMap<u32, u64>>>;
+
+pub struct Meter {
+    clock: Instant,
+    system: System,
+    networks: Networks,
+    disks: Disks,
+    disk_clock: Instant,
+    disk_speed: f64,
+    adapters: Counters<u64>,
+    connections: Counters<u32>,
+    processes: Processes,
+    nettop: Option<Child>,
+    names: HashMap<u32, String>,
+    traffic: Traffic,
+    readings: u32,
+}
+
+impl Meter {
+    pub fn new() -> Self {
+        let processes = Processes::default();
+        let mut meter = Meter {
+            clock: Instant::now(),
+            system: System::new(),
+            networks: Networks::new_with_refreshed_list(),
+            disks: Disks::new_with_refreshed_list(),
+            disk_clock: Instant::now(),
+            disk_speed: 0.0,
+            adapters: Counters::new(),
+            connections: Counters::new(),
+            nettop: start_nettop(processes.clone()),
+            processes,
+            names: HashMap::new(),
+            traffic: Traffic::default(),
+            readings: 0,
+        };
+        meter.read();
+        meter
+    }
+
+    pub fn read(&mut self) -> Activity {
+        let seconds = self.clock.elapsed().as_secs_f64();
+        self.clock = Instant::now();
+        self.system.refresh_cpu_usage();
+        self.system.refresh_memory();
+        self.networks.refresh(true);
+        if self.readings.is_multiple_of(READINGS_PER_DISK_CHECK) {
+            self.read_disks();
+        }
+        self.readings = self.readings.wrapping_add(1);
+
+        let adapters = self.networks.iter().filter(|(name, _)| name.starts_with("en"));
+        let adapters = adapters.map(|(name, data)| (key(name), data.total_received() + data.total_transmitted()));
+        let total = self.adapters.moved(adapters.collect(), false).iter().map(|(_, bytes)| bytes).sum();
+        let now = self.processes.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let moved = if now.is_empty() { Vec::new() } else { self.connections.moved(now, true) };
+        let names = &mut self.names;
+        let apps =
+            moved.into_iter().map(|(id, bytes)| (names.entry(id).or_insert_with(|| app_name(id)).clone(), bytes));
+        self.traffic.add(seconds, total, apps.collect());
+
+        let memory = self.system.total_memory().max(1);
+        Activity {
+            processor: (self.system.global_cpu_usage() as f64 / 100.0).clamp(0.0, 1.0),
+            memory: self.system.used_memory() as f64 / memory as f64,
+            disk_bytes_per_second: self.disk_speed,
+            apps: self.traffic.apps(true, EVERYTHING_ELSE),
+        }
+    }
+
+    fn read_disks(&mut self) {
+        let seconds = self.disk_clock.elapsed().as_secs_f64().max(0.001);
+        self.disk_clock = Instant::now();
+        self.disks.refresh(true);
+        let busiest =
+            self.disks.iter().map(|disk| disk.usage()).map(|usage| usage.read_bytes + usage.written_bytes).max();
+        self.disk_speed = busiest.unwrap_or(0) as f64 / seconds;
+    }
+}
+
+impl Drop for Meter {
+    fn drop(&mut self) {
+        if let Some(nettop) = &mut self.nettop {
+            _ = nettop.kill();
+            _ = nettop.wait();
+        }
+    }
+}
+
+fn key(name: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    name.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn start_nettop(processes: Processes) -> Option<Child> {
+    let mut nettop = Command::new("/usr/bin/nettop")
+        .args(["-P", "-x", "-L", "0", "-s", "1", "-t", "external", "-J", "bytes_in,bytes_out"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let output = BufReader::new(nettop.stdout.take()?);
+    std::thread::spawn(move || {
+        for line in output.lines().map_while(Result::ok) {
+            if let Some((id, bytes)) = read_line(&line) {
+                processes.lock().unwrap_or_else(PoisonError::into_inner).insert(id, bytes);
+            }
+        }
+    });
+    Some(nettop)
+}
+
+fn read_line(line: &str) -> Option<(u32, u64)> {
+    let mut columns = line.trim_end_matches(',').rsplit(',');
+    let sent: u64 = columns.next()?.trim().parse().ok()?;
+    let received: u64 = columns.next()?.trim().parse().ok()?;
+    let id = columns.next()?.rsplit('.').next()?.parse().ok()?;
+    Some((id, sent + received))
+}
+
+fn app_name(id: u32) -> String {
+    let mut path = vec![0u8; LONGEST_PATH];
+    let length = unsafe { libc::proc_pidpath(id as i32, path.as_mut_ptr().cast(), LONGEST_PATH as u32) };
+    path.truncate(length.max(0) as usize);
+    let path = String::from_utf8_lossy(&path).into_owned();
+    if path.is_empty() || path.starts_with("/usr/libexec/") || path.starts_with("/System/Library/") {
+        return EVERYTHING_ELSE.to_string();
+    }
+    name_in_path(&path)
+}
+
+fn name_in_path(path: &str) -> String {
+    let app = path.split('/').find_map(|part| part.strip_suffix(".app"));
+    super::tidy(app.unwrap_or_else(|| path.rsplit('/').next().unwrap_or(path)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nettop_lines_are_understood() {
+        assert_eq!(read_line("Google Chrome H.812,1200,300,"), Some((812, 1500)));
+        assert_eq!(read_line("com.apple.WebKit.77,5,6,"), Some((77, 11)));
+        assert_eq!(read_line(",bytes_in,bytes_out,"), None);
+    }
+
+    #[test]
+    fn helpers_carry_the_name_of_their_app() {
+        let helper = "/Applications/Google Chrome.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper";
+        assert_eq!(name_in_path(helper), "Google Chrome");
+        assert_eq!(name_in_path("/opt/homebrew/bin/node"), "Node");
+    }
+
+    #[test]
+    fn the_numbers_make_sense() {
+        let activity = Meter::new().read();
+        assert!((0.0..=1.0).contains(&activity.processor));
+        assert!(activity.memory > 0.0 && activity.memory <= 1.0);
+    }
+}

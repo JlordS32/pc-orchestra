@@ -1,4 +1,5 @@
 use super::system::wide;
+use super::tidy;
 use std::collections::HashMap;
 use std::ptr::null_mut;
 use windows_sys::Win32::Foundation::CloseHandle;
@@ -7,30 +8,29 @@ use windows_sys::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 
-const WINDOWS_ITSELF: &str = "Windows";
+pub const WINDOWS_ITSELF: &str = "Windows";
+const MOST_NAMES: usize = 2_000;
 const WINDOWS_FILES: [&str; 4] = ["", "System", "svchost.exe", "lsass.exe"];
 
 #[derive(Default)]
-pub struct Names(HashMap<String, String>);
+pub struct Names(HashMap<(u32, String), String>);
 
 impl Names {
     pub fn of(&mut self, id: u32, file: &str) -> String {
         if WINDOWS_FILES.contains(&file) {
             return WINDOWS_ITSELF.to_string();
         }
-        if let Some(name) = self.0.get(file) {
+        let key = (id, file.to_string());
+        if let Some(name) = self.0.get(&key) {
             return name.clone();
         }
+        if self.0.len() == MOST_NAMES {
+            self.0.clear();
+        }
         let name = path_of(id).and_then(|path| description(&path)).unwrap_or_else(|| tidy(file));
-        self.0.insert(file.to_string(), name.clone());
+        self.0.insert(key, name.clone());
         name
     }
-}
-
-fn tidy(file: &str) -> String {
-    let stem = file.strip_suffix(".exe").unwrap_or(file);
-    let mut letters = stem.chars();
-    letters.next().map_or(String::new(), |first| first.to_uppercase().chain(letters).collect())
 }
 
 fn path_of(id: u32) -> Option<Vec<u16>> {
@@ -78,13 +78,6 @@ fn description(path: &[u16]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn file_names_are_tidied() {
-        assert_eq!(tidy("steam.exe"), "Steam");
-        assert_eq!(tidy("node"), "Node");
-        assert_eq!(tidy(""), "");
-    }
 
     #[test]
     fn system_services_are_called_windows() {

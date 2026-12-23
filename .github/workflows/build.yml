@@ -3,24 +3,18 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-latest
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, ubuntu-22.04, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - run: cargo test --release --locked
-      - run: cargo build --release --locked --examples --bins
+      - run: cargo build --release --locked --bins --example numbers
       - name: Read this machine while it downloads
-        shell: pwsh
-        run: |
-          $numbers = Start-Process target/release/examples/numbers.exe -ArgumentList 12 -PassThru -NoNewWindow
-          curl.exe -sS -L -o big.bin https://github.com/git-for-windows/git/releases/download/v2.47.1.windows.1/PortableGit-2.47.1-64-bit.7z.exe
-          curl.exe -sS -L -o big.bin https://github.com/git-for-windows/git/releases/download/v2.47.1.windows.1/PortableGit-2.47.1-64-bit.7z.exe
-          $numbers.WaitForExit()
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pc-orchestra-windows
-          path: |
-            target/release/pc-orchestra.exe
-            README.md
-            LICENSE
-            assets/FONT-LICENSE.txt
+        shell: bash
+        run: bash .github/listen.sh

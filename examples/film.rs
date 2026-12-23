@@ -1,6 +1,9 @@
 use macroquad::prelude::*;
-use pc_orchestra::band::Band;
+use pc_orchestra::band::{Band, Player};
+use pc_orchestra::controls::{Controls, Status};
+use pc_orchestra::paint::Canvas;
 use pc_orchestra::rehearsal;
+use pc_orchestra::settings::Settings;
 use pc_orchestra::stage::{Snapshot, Stage};
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -10,7 +13,8 @@ const RATE: usize = 48_000;
 const FRAMES_PER_SECOND: usize = 30;
 const WIDTH: i32 = 1200;
 const HEIGHT: i32 = 750;
-const USAGE: &str = "usage: film <video.mp4 or picture.png> <from second> <to second>";
+const USAGE: &str =
+    "usage: film <video.mp4 or picture.png> <from second> <to second> [style] [bar] [help] [card <seat>]";
 
 fn window() -> Conf {
     Conf {
@@ -68,14 +72,21 @@ impl Film {
 #[macroquad::main(window)]
 async fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let [output, from, to] = arguments.as_slice() else { panic!("{USAGE}") };
+    let [output, from, to, extras @ ..] = arguments.as_slice() else { panic!("{USAGE}") };
+    let style = extras.first().and_then(|text| text.parse().ok()).unwrap_or(0);
+    let after = |word: &str| extras.iter().position(|text| text == word).map(|index| index + 1);
+    let mut controls = Controls::default();
+    controls.helping = after("help").is_some();
+    controls.shown = if after("bar").is_some() { 1.0 } else { 0.0 };
+    controls.under_mouse = after("card").map(|index| Player::Seat(extras[index].parse().expect(USAGE)));
     let frame_of = |text: &String| (text.parse::<f64>().expect(USAGE) * FRAMES_PER_SECOND as f64) as usize;
     let (from, to) = (frame_of(from), frame_of(to));
     let picture_only = output.ends_with(".png");
     let mut film = (!picture_only).then(|| Film::start(output.clone()));
 
-    let mut band = Band::new(RATE as f32);
-    let mut stage = Stage::new(load_ttf_font_from_bytes(include_bytes!("../assets/font.ttf")).expect("the font loads"));
+    let mut band = Band::new(RATE as f32, Settings { style, volume: 1.0, ..Default::default() });
+    let font = load_ttf_font_from_bytes(include_bytes!("../assets/font.ttf")).expect("the font loads");
+    let mut stage = Stage::new();
     let settings = RenderTargetParams { sample_count: 4, depth: false };
     let target = render_target_ex(WIDTH as u32, HEIGHT as u32, settings);
     let mut camera = Camera2D::from_display_rect(Rect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
@@ -90,7 +101,9 @@ async fn main() {
             continue;
         }
         set_camera(&camera);
-        stage.draw(None);
+        let canvas = Canvas::fit(&font);
+        stage.draw(&canvas);
+        controls.draw(&canvas, &stage, &Status::of(&band, None));
         next_frame().await;
         let picture = target.texture.get_texture_data();
         match &mut film {

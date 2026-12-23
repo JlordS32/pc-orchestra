@@ -1,8 +1,9 @@
 use super::connections::processes_online;
-use super::names::Names;
-use super::system::{self, DiskCounter, ProcessorClock};
-use crate::activity::{share_traffic, Activity};
-use std::collections::{HashMap, HashSet};
+use super::names::{Names, WINDOWS_ITSELF};
+use super::system::{self, DiskCounter, Process, ProcessorClock};
+use super::traffic::{Counters, Traffic};
+use crate::activity::Activity;
+use std::collections::HashSet;
 use std::time::Instant;
 
 const READINGS_PER_CONNECTION_CHECK: u32 = 5;
@@ -11,8 +12,11 @@ pub struct Meter {
     clock: Instant,
     processor: ProcessorClock,
     disk: Option<DiskCounter>,
-    network_bytes: u64,
-    traffic: HashMap<u32, u64>,
+    adapters: Counters<u64>,
+    bytes: Counters<u32>,
+    operations: Counters<u32>,
+    windows_counts_bytes: bool,
+    traffic: Traffic,
     online: HashSet<u32>,
     names: Names,
     readings: u32,
@@ -20,46 +24,65 @@ pub struct Meter {
 
 impl Meter {
     pub fn new() -> Self {
-        Meter {
+        let mut meter = Meter {
             clock: Instant::now(),
             processor: ProcessorClock::new(),
             disk: DiskCounter::open(),
-            network_bytes: system::network_bytes(),
-            traffic: system::processes().into_iter().map(|process| (process.id, process.other_bytes)).collect(),
+            adapters: Counters::new(),
+            bytes: Counters::new(),
+            operations: Counters::new(),
+            windows_counts_bytes: false,
+            traffic: Traffic::default(),
             online: HashSet::new(),
             names: Names::default(),
             readings: 0,
-        }
+        };
+        meter.listen_to_network();
+        meter
     }
 
     pub fn read(&mut self) -> Activity {
-        let seconds = self.clock.elapsed().as_secs_f64().max(0.001);
+        self.listen_to_network();
+        Activity {
+            processor: self.processor.read(),
+            memory: system::memory_used(),
+            disk_bytes_per_second: self.disk.as_ref().map_or(0.0, DiskCounter::read),
+            apps: self.traffic.apps(self.windows_counts_bytes, WINDOWS_ITSELF),
+        }
+    }
+
+    fn listen_to_network(&mut self) {
+        let seconds = self.clock.elapsed().as_secs_f64();
         self.clock = Instant::now();
+        let total = system::adapters().map_or(Vec::new(), |now| self.adapters.moved(now, false));
+        let total = total.iter().map(|(_, bytes)| bytes).sum();
+        let processes = system::processes();
+        let moved = self.moved_by_process(&processes);
+        let apps = moved
+            .into_iter()
+            .filter_map(|(id, amount)| {
+                let process = processes.iter().find(|process| process.id == id)?;
+                Some((self.names.of(id, &process.file), amount))
+            })
+            .collect();
+        self.traffic.add(seconds, total, apps);
+        self.readings = self.readings.wrapping_add(1);
+    }
+
+    fn moved_by_process(&mut self, processes: &[Process]) -> Vec<(u32, u64)> {
+        let bytes = processes.iter().filter_map(|process| Some((process.id, system::network_bytes_of(process.id)?)));
+        let bytes = self.bytes.moved(bytes.collect(), true);
+        let operations = processes.iter().map(|process| (process.id, process.other_operations));
+        let mut operations = self.operations.moved(operations.collect(), true);
+        self.windows_counts_bytes |= !bytes.is_empty();
+        if self.windows_counts_bytes {
+            return bytes;
+        }
         if self.readings.is_multiple_of(READINGS_PER_CONNECTION_CHECK) {
             self.online = processes_online();
         }
-        self.readings = self.readings.wrapping_add(1);
-
-        let network_bytes = system::network_bytes();
-        let network = network_bytes.saturating_sub(self.network_bytes) as f64 / seconds;
-        self.network_bytes = network_bytes;
-
-        let processes = system::processes();
-        let mut moved = Vec::new();
-        for process in &processes {
-            let before = self.traffic.get(&process.id).copied().unwrap_or(process.other_bytes);
-            let bytes = process.other_bytes.saturating_sub(before);
-            if bytes > 0 && self.online.contains(&process.id) {
-                moved.push((self.names.of(process.id, &process.file), bytes));
-            }
-        }
-        self.traffic = processes.iter().map(|process| (process.id, process.other_bytes)).collect();
-
-        Activity {
-            processor: self.processor.read(),
-            disk_bytes_per_second: self.disk.as_ref().map_or(0.0, DiskCounter::read),
-            apps: share_traffic(network, &moved),
-        }
+        operations.retain(|(id, _)| self.online.contains(id));
+        operations
     }
 }
 
@@ -86,6 +109,8 @@ mod tests {
         for spinner in spinners {
             spinner.join().unwrap();
         }
-        assert!(meter.read().processor > 0.4);
+        let activity = meter.read();
+        assert!(activity.processor > 0.4);
+        assert!(activity.memory > 0.0 && activity.memory <= 1.0);
     }
 }

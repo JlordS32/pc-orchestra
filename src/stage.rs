@@ -5,13 +5,17 @@ use crate::musicians::{self, Pose};
 use crate::paint::*;
 use crate::seats::SEATS;
 use macroquad::prelude::*;
+use std::collections::VecDeque;
 
-const PLAYERS: usize = SEATS + 2;
+pub const PLAYERS: usize = SEATS + 3;
 const DRUMS: usize = SEATS;
 const BASS: usize = SEATS + 1;
+const SINGER: usize = SEATS + 2;
+const BACK_TO_FRONT: [usize; PLAYERS] = [BASS, SINGER, DRUMS, 0, 5, 1, 4, 2, 3];
 const MOST_FLOATING: usize = 90;
 const FLOAT_SECONDS: f32 = 1.2;
-const FRONT_SIZE: f32 = 1.25;
+const PLAYER_SIZE: f32 = 1.25;
+const ENTRANCE_SECONDS: f32 = 0.45;
 const PLACES: [(f32, f32); PLAYERS] = [
     (170.0, 585.0),
     (342.0, 625.0),
@@ -19,22 +23,24 @@ const PLACES: [(f32, f32); PLAYERS] = [
     (686.0, 645.0),
     (858.0, 625.0),
     (1030.0, 585.0),
-    (725.0, 385.0),
-    (395.0, 385.0),
+    (600.0, 385.0),
+    (285.0, 385.0),
+    (915.0, 385.0),
 ];
-
-#[derive(Clone, Default)]
-struct Label {
-    name: String,
-    detail: String,
-}
+const RISERS: [(f32, f32); 3] = [(285.0, 110.0), (600.0, 160.0), (915.0, 110.0)];
+const HISTORY_SECONDS: f32 = 0.5;
+const HISTORY_LENGTH: usize = 120;
 
 #[derive(Clone, Default)]
 struct Place {
     instrument: Option<Instrument>,
-    label: Label,
+    name: String,
+    detail: String,
     loudness: f32,
+    muted: bool,
     pose: Pose,
+    entrance: f32,
+    history: VecDeque<f32>,
 }
 
 struct Floating {
@@ -47,10 +53,10 @@ struct Floating {
 }
 
 pub struct Stage {
-    font: Font,
     places: [Place; PLAYERS],
     floating: Vec<Floating>,
     clock: f32,
+    until_history: f32,
     hushed: bool,
 }
 
@@ -60,47 +66,89 @@ pub struct Snapshot {
     hushed: bool,
 }
 
+fn player_at(index: usize) -> Player {
+    match index {
+        DRUMS => Player::Drums,
+        BASS => Player::Bass,
+        SINGER => Player::Singer,
+        seat => Player::Seat(seat),
+    }
+}
+
+fn index_of(player: Player) -> usize {
+    match player {
+        Player::Drums => DRUMS,
+        Player::Bass => BASS,
+        Player::Singer => SINGER,
+        Player::Seat(seat) => seat,
+    }
+}
+
 impl Snapshot {
     pub fn of(band: &mut Band) -> Self {
         let mut places: [Place; PLAYERS] = Default::default();
-        for (place, seat) in places.iter_mut().zip(&band.seats.musicians) {
-            if let Some(musician) = seat {
-                place.instrument = Some(musician.instrument);
-                place.loudness = musician.loudness;
-                place.label.name = musician.name.clone();
-                place.label.detail = speed_label(musician.bytes_per_second);
-            }
+        for (index, place) in places.iter_mut().enumerate() {
+            let player = player_at(index);
+            place.name = band.name_of(player).unwrap_or_default();
+            place.muted = band.is_muted(player);
+            let now = &band.activity;
+            (place.instrument, place.loudness, place.detail) = match player {
+                Player::Drums => {
+                    let percent = format!("{:.0}%", now.processor * 100.0);
+                    (Some(Instrument::Kick), band.loudness.processor.max(0.05), percent)
+                }
+                Player::Bass => (Some(Instrument::Bass), band.loudness.disk, speed_label(now.disk_bytes_per_second)),
+                Player::Singer => {
+                    (Some(Instrument::Choir), band.loudness.memory, format!("{:.0}%", now.memory * 100.0))
+                }
+                Player::Seat(seat) => match &band.seats.musicians[seat] {
+                    Some(musician) => {
+                        (Some(musician.instrument), musician.loudness, speed_label(musician.bytes_per_second))
+                    }
+                    None => (None, 0.0, String::new()),
+                },
+            };
         }
-        places[DRUMS] = Place {
-            instrument: Some(Instrument::Kick),
-            loudness: band.processor.max(0.05),
-            label: Label { name: "Processor".to_string(), detail: format!("{:.0}%", band.activity.processor * 100.0) },
-            ..Default::default()
-        };
-        places[BASS] = Place {
-            instrument: Some(Instrument::Bass),
-            loudness: band.disk,
-            label: Label { name: "Disk".to_string(), detail: speed_label(band.activity.disk_bytes_per_second) },
-            ..Default::default()
-        };
         Snapshot { places, hits: band.take_hits(), hushed: band.hushed }
     }
 }
 
+impl Default for Stage {
+    fn default() -> Self {
+        Stage::new()
+    }
+}
+
 impl Stage {
-    pub fn new(font: Font) -> Self {
-        Stage { font, places: Default::default(), floating: Vec::new(), clock: 0.0, hushed: false }
+    pub fn new() -> Self {
+        Stage { places: Default::default(), floating: Vec::new(), clock: 0.0, until_history: 0.0, hushed: false }
     }
 
     pub fn update(&mut self, snapshot: Snapshot, seconds: f32) {
         self.clock += seconds;
         self.hushed = snapshot.hushed;
-        for (index, (place, new)) in self.places.iter_mut().zip(snapshot.places).enumerate() {
-            let mut pose = place.pose;
-            pose.energy *= (-seconds * 7.0).exp();
-            pose.awake = new.loudness > 0.02 && !snapshot.hushed;
-            pose.blink = (self.clock + index as f32 * 1.37) % 3.7 < 0.12;
-            *place = Place { pose, ..new };
+        self.until_history -= seconds;
+        let remember = self.until_history <= 0.0;
+        if remember {
+            self.until_history = HISTORY_SECONDS;
+        }
+        for (index, (place, mut new)) in self.places.iter_mut().zip(snapshot.places).enumerate() {
+            if new.name == place.name {
+                new.pose = place.pose;
+                new.history = std::mem::take(&mut place.history);
+                new.entrance = place.entrance;
+            }
+            new.entrance = (new.entrance + seconds / ENTRANCE_SECONDS).min(1.0);
+            new.pose.energy *= (-seconds * 7.0).exp();
+            new.pose.awake = new.loudness > 0.02 && !snapshot.hushed && !new.muted;
+            new.pose.blink = (self.clock + index as f32 * 1.37) % 3.7 < 0.12;
+            if remember {
+                new.history.push_back(new.loudness);
+                if new.history.len() > HISTORY_LENGTH {
+                    new.history.pop_front();
+                }
+            }
+            *place = new;
         }
         for hit in snapshot.hits {
             self.show(hit);
@@ -117,11 +165,7 @@ impl Stage {
         if self.hushed {
             return;
         }
-        let index = match hit.player {
-            Player::Seat(seat) => seat,
-            Player::Drums => DRUMS,
-            Player::Bass => BASS,
-        };
+        let index = index_of(hit.player);
         let pose = &mut self.places[index].pose;
         pose.beat += 1;
         pose.energy = pose.energy.max(0.35 + 0.65 * hit.note.strength);
@@ -140,21 +184,28 @@ impl Stage {
         });
     }
 
-    pub fn draw(&self, message: Option<&str>) {
-        clear_background(NIGHT);
-        let canvas = Canvas::fit(&self.font);
-        self.draw_room(&canvas);
-        for index in [BASS, DRUMS, 0, 5, 1, 4, 2, 3] {
-            self.draw_place(&canvas, index);
+    pub fn player_under(&self, canvas: &Canvas, point: Vec2) -> Option<Player> {
+        let (x, y) = canvas.back(point);
+        let touches = |index: &&usize| {
+            let (feet_x, feet_y) = PLACES[**index];
+            self.places[**index].instrument.is_some()
+                && (x - feet_x).abs() < 68.0
+                && (-140.0..55.0).contains(&(y - feet_y))
+        };
+        BACK_TO_FRONT.iter().rev().find(touches).map(|index| player_at(*index))
+    }
+
+    pub fn draw(&self, canvas: &Canvas) {
+        self.draw_room(canvas);
+        for index in BACK_TO_FRONT {
+            self.draw_place(canvas, index);
         }
         for note in &self.floating {
-            draw_note(&canvas, note);
+            draw_note(canvas, note);
         }
         for index in 0..PLAYERS {
-            self.draw_label(&canvas, index);
+            self.draw_label(canvas, index);
         }
-        let hint = if self.hushed { "Hushed. Press Space to play" } else { "Space to hush" };
-        canvas.text(message.unwrap_or(hint), WIDTH / 2.0, 736.0, 17.0, SOFT);
     }
 
     fn draw_room(&self, canvas: &Canvas) {
@@ -166,13 +217,14 @@ impl Stage {
             let place = &self.places[index];
             if place.pose.awake {
                 let light = 0.05 + 0.10 * place.loudness + 0.06 * place.pose.energy;
-                let color = fade(PAPER, light);
+                let color = fade(PAPER, light * place.entrance);
                 let lamp = 600.0 + (x - 600.0) * 0.9;
-                canvas.triangle((lamp, 0.0), (x - 78.0, *y), (x + 78.0, *y), color);
+                let top = canvas.top.max(0.0) / canvas.scale;
+                canvas.triangle((lamp, -top), (x - 78.0, *y), (x + 78.0, *y), color);
                 canvas.oval(*x, *y, 78.0, 18.0, color);
             }
         }
-        for (x, wide) in [(395.0, 115.0), (725.0, 160.0)] {
+        for (x, wide) in RISERS {
             canvas.soft_block(x - wide, 380.0, wide * 2.0, 68.0, 12.0, RISER_EDGE);
             canvas.soft_block(x - wide, 372.0, wide * 2.0, 26.0, 12.0, RISER);
         }
@@ -191,8 +243,7 @@ impl Stage {
             draw_rectangle(w - x - fold, 0.0, fold + 1.0, h, color);
         }
         let swag = 60.0 * canvas.scale;
-        let deep = canvas.at(0.0, 34.0).y;
-        draw_rectangle(0.0, 0.0, w, deep, CURTAIN);
+        let deep = (34.0 * canvas.scale).max(canvas.top * 0.5);
         for index in 0..=(w / swag) as i32 {
             let x = (index as f32 + 0.5) * swag;
             let color = if index % 2 == 0 { CURTAIN } else { CURTAIN_FOLD };
@@ -208,12 +259,18 @@ impl Stage {
             draw_stool(canvas, x, y);
             return;
         };
-        let player = canvas.zoom(x, y, FRONT_SIZE);
+        let bounce = 1.0 + 0.25 * (place.entrance * std::f32::consts::PI).sin();
+        let player = canvas.zoom(x, y, PLAYER_SIZE * place.entrance * bounce);
         musicians::draw(&player, instrument, place.pose);
-        if !place.pose.awake {
+        if !place.pose.awake && !place.muted {
             let float = (self.clock * 1.6 + index as f32).sin() * 4.0;
             player.text("z", -34.0, -104.0 + float, 22.0, SOFT);
             player.text("z", -48.0, -122.0 - float, 16.0, SOFT);
+        }
+        if place.muted {
+            let (x, y) = (-38.0, -104.0);
+            player.circle(x, y, 14.0, INK);
+            draw_speaker(&player, x, y, 0.62, false);
         }
     }
 
@@ -222,10 +279,37 @@ impl Stage {
         let (x, y) = PLACES[index];
         let Some(instrument) = place.instrument else { return };
         let lower = if index >= SEATS { 6.0 } else { 0.0 };
-        let name = canvas.shorten(&place.label.name, 21.0, 164.0);
+        let name = canvas.shorten(&place.name, 21.0, 164.0);
         canvas.text(&name, x, y + 32.0 + lower, 21.0, PAPER);
-        let detail = format!("{}  {}", instrument.title(), place.label.detail);
-        canvas.text(&detail, x, y + 52.0 + lower, 16.0, SOFT);
+        let part = if place.muted { "muted" } else { instrument.title() };
+        canvas.text(&format!("{part}  {}", place.detail), x, y + 52.0 + lower, 16.0, SOFT);
+    }
+
+    pub fn draw_card(&self, canvas: &Canvas, player: Player) {
+        let index = index_of(player);
+        let place = &self.places[index];
+        let Some(instrument) = place.instrument else { return };
+        let (w, h) = (270.0, if index < SEATS { 176.0 } else { 154.0 });
+        let left = (PLACES[index].0 - w / 2.0).clamp(80.0, WIDTH - 80.0 - w);
+        let top = PLACES[index].1 - 150.0 - h;
+        let top = if top < 50.0 { PLACES[index].1 + 72.0 } else { top };
+        let middle = left + w / 2.0;
+        canvas.soft_block(left, top, w, h, 14.0, INK);
+        canvas.text(&canvas.shorten(&place.name, 20.0, w - 30.0), middle, top + 30.0, 20.0, PAPER);
+        canvas.text(&format!("{}  {}", instrument.title(), place.detail), middle, top + 51.0, 15.0, SOFT);
+        let bar = (w - 30.0) / HISTORY_LENGTH as f32;
+        let start = left + 15.0 + (HISTORY_LENGTH - place.history.len()) as f32 * bar;
+        for (column, loudness) in place.history.iter().enumerate() {
+            let tall = (loudness * 44.0).max(1.5);
+            let x = start + column as f32 * bar;
+            canvas.block(x, top + 108.0 - tall, bar + 0.3, tall, musicians::color_of(instrument));
+        }
+        canvas.text("the last minute", middle, top + 124.0, 13.0, SOFT);
+        let click = if place.muted { "Click to unmute" } else { "Click to mute" };
+        canvas.text(click, middle, top + 145.0, 15.0, PAPER);
+        if index < SEATS {
+            canvas.text("Right-click for another instrument", middle, top + 166.0, 15.0, PAPER);
+        }
     }
 }
 
