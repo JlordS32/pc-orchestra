@@ -1,0 +1,49 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: windows }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, name: linux }
+          - { os: macos-latest, target: aarch64-apple-darwin, name: mac-apple-silicon }
+          - { os: macos-latest, target: x86_64-apple-darwin, name: mac-intel }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: rustup target add ${{ matrix.target }}
+      - if: matrix.name != 'mac-intel'
+        run: cargo test --release --locked --target ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Pack
+        shell: bash
+        run: bash .github/pack.sh ${{ matrix.target }} ${{ matrix.name }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pc-orchestra-${{ matrix.name }}
+          path: packed/*
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: packed
+          merge-multiple: true
+      - name: Check the version and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -q "^version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+          (cd packed && sha256sum * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" packed/* --title "PC Orchestra ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md

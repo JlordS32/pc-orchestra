@@ -5,7 +5,7 @@ use crate::styles::STYLES;
 use macroquad::prelude::*;
 
 const HIDE_AFTER: f32 = 2.5;
-const MIDDLE: f32 = 718.0;
+const MIDDLE: f32 = 720.0;
 const LEFT: f32 = 262.0;
 const RIGHT: f32 = 938.0;
 const HUSH: f32 = 294.0;

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=PC Orchestra
+Comment=Hear your PC as a live band
+Exec=pc-orchestra
+Icon=pc-orchestra
+Categories=AudioVideo;Audio;

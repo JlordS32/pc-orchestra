@@ -17,12 +17,12 @@ const FLOAT_SECONDS: f32 = 1.2;
 const PLAYER_SIZE: f32 = 1.25;
 const ENTRANCE_SECONDS: f32 = 0.45;
 const PLACES: [(f32, f32); PLAYERS] = [
-    (170.0, 585.0),
-    (342.0, 625.0),
-    (514.0, 645.0),
-    (686.0, 645.0),
-    (858.0, 625.0),
-    (1030.0, 585.0),
+    (170.0, 578.0),
+    (342.0, 606.0),
+    (514.0, 620.0),
+    (686.0, 620.0),
+    (858.0, 606.0),
+    (1030.0, 578.0),
     (600.0, 385.0),
     (285.0, 385.0),
     (915.0, 385.0),
@@ -280,9 +280,14 @@ impl Stage {
         let Some(instrument) = place.instrument else { return };
         let lower = if index >= SEATS { 6.0 } else { 0.0 };
         let name = canvas.shorten(&place.name, 21.0, 164.0);
-        canvas.text(&name, x, y + 32.0 + lower, 21.0, PAPER);
         let part = if place.muted { "muted" } else { instrument.title() };
-        canvas.text(&format!("{part}  {}", place.detail), x, y + 52.0 + lower, 16.0, SOFT);
+        let detail = format!("{part}  {}", place.detail);
+        if index >= SEATS {
+            let wide = canvas.width(&name, 21.0).max(canvas.width(&detail, 16.0)) + 12.0;
+            canvas.soft_block(x - wide / 2.0, y + 19.0, wide, 43.0, 8.0, RISER_EDGE);
+        }
+        canvas.text(&name, x, y + 32.0 + lower, 21.0, PAPER);
+        canvas.text(&detail, x, y + 52.0 + lower, 16.0, SOFT);
     }
 
     pub fn draw_card(&self, canvas: &Canvas, player: Player) {

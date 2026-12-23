@@ -1,0 +1,13 @@
+PC ORCHESTRA
+
+Hear your PC as a live band. Open the app and use your PC as normal.
+
+Windows: open pc-orchestra.exe. The app isn't signed, so Windows may say
+"Windows protected your PC". Choose More info, then Run anyway.
+
+Mac: the app isn't notarised. If macOS refuses to open it, go to System Settings,
+Privacy & Security, and choose Open Anyway.
+
+Linux: run ./pc-orchestra. It needs ALSA, which nearly every desktop has.
+
+Press F1 in the app for the keys.

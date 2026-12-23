@@ -151,7 +151,7 @@ pub fn bass(style: &Style, level: f32, moment: &Moment) -> Option<Note> {
             0 => (0, 6.0),
             8 => (7, 4.0),
             12 if level > 0.6 => (12, 3.0),
-            4 if level > 0.6 => (12, 3.0),
+            4 if level > 0.4 => (12, 3.0),
             _ => return None,
         },
         Feel::Driving if level < 0.6 => {

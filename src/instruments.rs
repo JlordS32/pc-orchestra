@@ -79,7 +79,10 @@ pub fn pitch(note: i32) -> f32 {
 }
 
 fn wave(phase: f32) -> f32 {
-    (phase * TAU).sin()
+    let turn = phase + 1.0;
+    let x = 1.0 - 2.0 * (turn - turn as i32 as f32);
+    let rough = 4.0 * x * (1.0 - x.abs());
+    rough + 0.225 * (rough * rough.abs() - rough)
 }
 
 fn saw(phase: f32, step: f32) -> f32 {
@@ -269,5 +272,24 @@ impl Voice {
         self.level += self.level_step;
         self.age += 1.0 / rate;
         sound * self.level
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_quick_sine_is_close_to_the_real_one() {
+        for step in -90..300 {
+            let phase = step as f32 / 100.0;
+            assert!((wave(phase) - (phase * TAU).sin()).abs() < 0.002, "at {phase}");
+        }
+    }
+
+    #[test]
+    fn notes_have_the_right_pitch() {
+        assert_eq!(pitch(69), 440.0);
+        assert!((pitch(60) - 261.63).abs() < 0.01);
     }
 }
