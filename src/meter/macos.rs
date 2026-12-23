@@ -1,13 +1,16 @@
 use super::traffic::{Counters, Traffic};
 use crate::activity::Activity;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{BufRead, BufReader};
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 use sysinfo::{Disks, Networks, System};
 
+const HEADER: &str = ",bytes_in";
 const EVERYTHING_ELSE: &str = "System";
 const READINGS_PER_DISK_CHECK: u32 = 5;
 const LONGEST_PATH: usize = 4_096;
@@ -108,22 +111,42 @@ fn key(name: &str) -> u64 {
 }
 
 fn start_nettop(processes: Processes) -> Option<Child> {
-    let mut nettop = Command::new("/usr/bin/nettop")
+    let (ours, theirs) = open_terminal()?;
+    let nettop = Command::new("/usr/bin/nettop")
         .args(["-P", "-x", "-L", "0", "-s", "1", "-t", "external", "-J", "bytes_in,bytes_out"])
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
+        .stdout(theirs)
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let output = BufReader::new(nettop.stdout.take()?);
     std::thread::spawn(move || {
-        for line in output.lines().map_while(Result::ok) {
+        let mut listed = HashSet::new();
+        for line in BufReader::new(ours).lines().map_while(Result::ok) {
+            let mut processes = processes.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some((id, bytes)) = read_line(&line) {
-                processes.lock().unwrap_or_else(PoisonError::into_inner).insert(id, bytes);
+                listed.insert(id);
+                processes.insert(id, bytes);
+            } else if line.starts_with(HEADER) {
+                processes.retain(|id, _| listed.contains(id));
+                listed.clear();
             }
         }
     });
     Some(nettop)
+}
+
+fn open_terminal() -> Option<(File, OwnedFd)> {
+    let (mut ours, mut theirs) = (-1, -1);
+    let nothing = std::ptr::null_mut();
+    let result = unsafe { libc::openpty(&mut ours, &mut theirs, nothing, nothing.cast(), nothing.cast()) };
+    if result != 0 {
+        return None;
+    }
+    unsafe {
+        libc::fcntl(ours, libc::F_SETFD, libc::FD_CLOEXEC);
+        libc::fcntl(theirs, libc::F_SETFD, libc::FD_CLOEXEC);
+        Some((File::from_raw_fd(ours), OwnedFd::from_raw_fd(theirs)))
+    }
 }
 
 fn read_line(line: &str) -> Option<(u32, u64)> {

@@ -107,19 +107,22 @@ fn disk_bytes() -> HashMap<u64, u64> {
 }
 
 fn adapter_bytes() -> HashMap<u64, u64> {
-    let read =
-        |folder: &Path, file: &str| -> Option<u64> { fs::read_to_string(folder.join(file)).ok()?.trim().parse().ok() };
+    let read = |folder: &Path, file: &str| fs::read_to_string(folder.join(file)).ok();
+    let count = |folder: &Path, file: &str| read(folder, file)?.trim().parse::<u64>().ok();
     let Ok(folders) = fs::read_dir("/sys/class/net") else { return HashMap::new() };
     let adapters: Vec<_> = folders.flatten().map(|entry| entry.path()).filter(|path| !path.ends_with("lo")).collect();
     let any_hardware = adapters.iter().any(|path| path.join("device").exists());
-    adapters
-        .iter()
-        .filter(|path| !any_hardware || path.join("device").exists())
-        .filter_map(|path| {
-            let bytes = read(path, "statistics/rx_bytes")? + read(path, "statistics/tx_bytes")?;
-            Some((read(path, "ifindex")?, bytes))
-        })
-        .collect()
+    let mut found: HashMap<u64, u64> = HashMap::new();
+    for path in adapters.iter().filter(|path| !any_hardware || path.join("device").exists()) {
+        let received = count(path, "statistics/rx_bytes");
+        let sent = count(path, "statistics/tx_bytes");
+        let address = read(path, "address").unwrap_or_default().trim().replace(':', "");
+        let address = u64::from_str_radix(&address, 16).ok().filter(|address| *address != 0);
+        let Some(key) = address.or_else(|| count(path, "ifindex")) else { continue };
+        let bytes = found.entry(key).or_default();
+        *bytes = (*bytes).max(received.unwrap_or(0) + sent.unwrap_or(0));
+    }
+    found
 }
 
 fn socket_owners() -> HashMap<u64, String> {
