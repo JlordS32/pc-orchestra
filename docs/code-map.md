@@ -10,9 +10,12 @@
 | `src/score.rs` | The song: what each player plays on each step |
 | `src/instruments.rs`, `src/synth.rs`, `src/reverb.rs` | The sound, see [Music](music.md) |
 | `src/speaker.rs` | Sends the sound to the default output |
-| `src/stage.rs` | The scene: curtains, lights, labels and floating notes |
+| `src/stage.rs` | The players, lights, name tags, floating notes and hover card |
+| `src/sets.rs` | The four sets behind the band, the risers and the empty seats |
+| `src/theme.rs` | The colours that change with the style |
+| `src/controls.rs` | The control bar, keys, mouse and help panel |
 | `src/musicians.rs` | Draws each player and instrument |
-| `src/paint.rs` | Colours and drawing helpers |
+| `src/paint.rs` | Shared colours and drawing helpers |
 | `src/rehearsal.rs` | A made-up minute of activity for films, pictures and other systems |
 
 ## Who talks to whom
