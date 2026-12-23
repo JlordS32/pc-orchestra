@@ -31,6 +31,7 @@ mod system {
     };
     use windows_sys::Win32::System::Com::CoTaskMemFree;
     use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
     use windows_sys::Win32::UI::Shell::{DragAcceptFiles, FOLDERID_Music, SHGetKnownFolderPath};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -93,6 +94,11 @@ mod system {
             (*limits).ptMinTrackSize.x = SMALLEST.0;
             (*limits).ptMinTrackSize.y = SMALLEST.1;
             return 0;
+        }
+        match message {
+            WM_LBUTTONDOWN => _ = SetCapture(window),
+            WM_LBUTTONUP => _ = ReleaseCapture(),
+            _ => {}
         }
         type Handler = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;
         let previous = MINIQUAD.load(Ordering::Relaxed);

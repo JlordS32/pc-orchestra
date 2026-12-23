@@ -93,10 +93,10 @@ impl Controls {
         if is_mouse_button_pressed(MouseButton::Right) {
             actions.extend(self.under_mouse.map(Action::NextInstrument));
         }
-        self.dragging_volume &= is_mouse_button_down(MouseButton::Left);
         if self.dragging_volume {
             actions.push(Action::SetVolume(volume_at(x)));
         }
+        self.dragging_volume &= is_mouse_button_down(MouseButton::Left);
         self.read_keys(status, &mut actions);
         actions
     }

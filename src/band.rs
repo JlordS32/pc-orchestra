@@ -2,13 +2,12 @@ use crate::activity::{disk_loudness, memory_loudness, processor_loudness, Activi
 use crate::instruments::{Voice, PLAYERS};
 use crate::recorder::Tape;
 use crate::score::{self, Note};
-use crate::seats::{Seats, SEATS};
+use crate::seats::{Seats, ENTRANCE_STEPS, SEATS};
 use crate::settings::Settings;
 use crate::styles::{Moment, Style, STEPS_PER_BAR, STYLES};
 use crate::synth::Synth;
 
 const MOST_HITS: usize = 256;
-const ENTRANCE_STEPS: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Player {

@@ -1,10 +1,13 @@
 use crate::activity::{network_loudness, App};
 use crate::instruments::{Instrument, PLAYERS};
 use crate::settings::Settings;
+use std::collections::HashMap;
 
 pub const SEATS: usize = 6;
+pub const ENTRANCE_STEPS: usize = 4;
 const JOIN_AT: f32 = 0.05;
 const LEAVE_AFTER_SECONDS: f32 = 12.0;
+const KNOWN_FOR_SECONDS: f32 = 60.0;
 const TAKE_OVER_MARGIN: f32 = 0.15;
 
 #[derive(Clone, Debug)]
@@ -21,6 +24,7 @@ pub struct Musician {
 #[derive(Default)]
 pub struct Seats {
     pub musicians: [Option<Musician>; SEATS],
+    resting: HashMap<String, f32>,
 }
 
 pub fn seed_of(name: &str) -> u32 {
@@ -29,6 +33,10 @@ pub fn seed_of(name: &str) -> u32 {
 
 impl Seats {
     pub fn update(&mut self, apps: &[App], settings: &Settings, seconds: f32) {
+        self.resting.retain(|_, rested| {
+            *rested += seconds;
+            *rested < KNOWN_FOR_SECONDS
+        });
         for seat in &mut self.musicians {
             let Some(musician) = seat else { continue };
             let speed = apps.iter().find(|app| app.name == musician.name).map_or(0.0, |app| app.bytes_per_second);
@@ -38,6 +46,7 @@ impl Seats {
             musician.bytes_per_second = speed;
             musician.quiet_seconds = if target > 0.0 { 0.0 } else { musician.quiet_seconds + seconds };
             if musician.quiet_seconds > LEAVE_AFTER_SECONDS {
+                self.resting.insert(std::mem::take(&mut musician.name), 0.0);
                 *seat = None;
             }
         }
@@ -48,7 +57,9 @@ impl Seats {
                 continue;
             }
             if let Some(index) = self.seat_for(loudness) {
-                self.musicians[index] = None;
+                if let Some(leaving) = self.musicians[index].take() {
+                    self.resting.insert(leaving.name, 0.0);
+                }
                 self.musicians[index] = Some(self.hire(app, settings));
             }
         }
@@ -81,7 +92,7 @@ impl Seats {
             seed,
             loudness: 0.0,
             bytes_per_second: app.bytes_per_second,
-            steps_on_stage: 0,
+            steps_on_stage: if self.resting.contains_key(&app.name) { ENTRANCE_STEPS } else { 0 },
             quiet_seconds: 0.0,
         }
     }
@@ -114,6 +125,21 @@ mod tests {
         assert!(seats.musicians[0].is_some());
         seats.update(&[], &Settings::default(), 2.0);
         assert!(seats.musicians[0].is_none());
+    }
+
+    #[test]
+    fn only_newcomers_make_an_entrance() {
+        let mut seats = Seats::default();
+        let steps = |seats: &Seats| seats.musicians[0].as_ref().unwrap().steps_on_stage;
+        seats.update(&[app("Mail", 1e6)], &Settings::default(), 0.1);
+        assert_eq!(steps(&seats), 0);
+        seats.update(&[], &Settings::default(), LEAVE_AFTER_SECONDS + 1.0);
+        seats.update(&[app("Mail", 1e6)], &Settings::default(), 0.1);
+        assert_eq!(steps(&seats), ENTRANCE_STEPS);
+        seats.update(&[], &Settings::default(), LEAVE_AFTER_SECONDS + 1.0);
+        seats.update(&[], &Settings::default(), KNOWN_FOR_SECONDS);
+        seats.update(&[app("Mail", 1e6)], &Settings::default(), 0.1);
+        assert_eq!(steps(&seats), 0);
     }
 
     #[test]

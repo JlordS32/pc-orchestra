@@ -40,7 +40,7 @@ A bar has 16 steps. On each step `score.rs` decides who plays, using each player
 
 There are six seats for apps (`seats.rs`). An app sits down when it uses more than about 3 KB/s and leaves after 12 quiet seconds. When all seats are taken, a clearly louder app takes the quietest one. The name picks the instrument, and if someone else has it, the next free one is used. A right click picks another instrument for that app, and the app remembers it.
 
-An app that joins, or changes instrument, plays four quick rising notes first.
+An app that joins, or changes instrument, plays four quick rising notes first. An app that was on stage in the last minute comes back without them.
 
 ## The instruments
 

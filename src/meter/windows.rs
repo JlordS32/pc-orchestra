@@ -70,6 +70,9 @@ impl Meter {
     }
 
     fn moved_by_process(&mut self, processes: &[Process]) -> Vec<(u32, u64)> {
+        if processes.is_empty() {
+            return Vec::new();
+        }
         let bytes = processes.iter().filter_map(|process| Some((process.id, system::network_bytes_of(process.id)?)));
         let bytes = self.bytes.moved(bytes.collect(), true);
         let operations = processes.iter().map(|process| (process.id, process.other_operations));
