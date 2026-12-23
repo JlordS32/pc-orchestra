@@ -17,7 +17,7 @@ Everything is in C major. `score.rs` loops eight bars of chords: Am, F, C, G, Am
 
 A bar has 16 steps. On each step every player decides whether to play, using its loudness at that moment.
 
-- **Drums** start as a lone kick at the start of the bar. Snare, hats, extra kicks, fills and a crash join as the processor gets busier.
+- **Drums** start as a soft heartbeat. Snare, hats, extra kicks, fills and a crash join as the processor gets busier.
 - **Tempo** drifts between 84 and 124 beats a minute with the processor.
 - **Bass** plays two long notes a bar when the disk is calm, and fast octaves when it is very busy.
 - **Apps** each have a rhythm and tune made from their name, so Chrome always plays like Chrome. Louder means more of that rhythm is filled in.

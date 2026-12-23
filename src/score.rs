@@ -49,7 +49,8 @@ pub fn drums(level: f32, bar: usize, step: usize) -> Vec<Note> {
     let last_bar = bar % 4 == 3;
     let kick = match step {
         0 => true,
-        8 => level > 0.12,
+        8 => true,
+        3 | 11 => level <= 0.12,
         4 | 12 => level > 0.55,
         10 => level > 0.4,
         7 => level > 0.75,
@@ -57,7 +58,8 @@ pub fn drums(level: f32, bar: usize, step: usize) -> Vec<Note> {
     };
     let filling = last_bar && level > 0.6 && step >= 12;
     if kick {
-        notes.push(note(Kick, 36, strength, 4.0));
+        let echo = matches!(step, 3 | 11);
+        notes.push(note(Kick, 36, if echo { strength * 0.6 } else { strength }, 4.0));
     }
     if matches!(step, 4 | 12) && level > 0.2 {
         notes.push(note(Snare, 38, strength, 2.0));
