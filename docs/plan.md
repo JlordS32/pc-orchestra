@@ -1,5 +1,7 @@
 # Plan for 1.0
 
+Everything under "What 1.0 adds" is built.
+
 The small version works: the processor, disk and apps play as a band. This is how it grows into something people keep open.
 
 ## What 1.0 adds

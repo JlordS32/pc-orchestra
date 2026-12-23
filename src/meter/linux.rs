@@ -42,13 +42,14 @@ impl Meter {
         self.clock = Instant::now();
         let disk: u64 = self.disks.moved(disk_bytes(), false).iter().map(|(_, bytes)| bytes).sum();
         let total = self.adapters.moved(adapter_bytes(), false).iter().map(|(_, bytes)| bytes).sum();
-        let connections = sockets::connections();
+        let mut connections = sockets::connections();
         if self.readings.is_multiple_of(READINGS_PER_OWNER_CHECK)
             && connections.keys().any(|socket| !self.owners.contains_key(socket))
         {
             self.owners = socket_owners();
         }
         self.readings = self.readings.wrapping_add(1);
+        connections.retain(|socket, _| self.owners.contains_key(socket));
         let moved = self.connections.moved(connections, true);
         let apps = moved.into_iter().filter_map(|(socket, bytes)| Some((self.owners.get(&socket)?.clone(), bytes)));
         self.traffic.add(seconds, total, apps.collect());

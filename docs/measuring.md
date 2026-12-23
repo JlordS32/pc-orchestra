@@ -1,28 +1,43 @@
 # Measuring
 
-`src/meter/` reads the PC five times a second. Nothing is stored or sent.
+`src/meter/` reads the PC five times a second. Nothing is stored or sent, and the app makes no network connections of its own.
 
-| What | Where it comes from | How exact |
-| --- | --- | --- |
-| Processor | `GetSystemTimes`, busy time against total time | Exact |
-| Disk | The `\PhysicalDisk(_Total)\Disk Bytes/sec` counter, reads and writes together | Exact |
-| Total internet use | `GetIfTable2`, bytes in and out of every hardware network adapter that is up | Exact |
-| Each app's part of it | An estimate, see below | Estimate |
+| What | Windows | Linux | macOS |
+| --- | --- | --- | --- |
+| Processor | `GetSystemTimes` | `/proc/stat` | `sysinfo` |
+| Memory | `GlobalMemoryStatusEx` | `/proc/meminfo` | `sysinfo` |
+| Disk, reads and writes | The `\PhysicalDisk(_Total)\Disk Bytes/sec` counter | `/proc/diskstats` | `sysinfo`, once a second |
+| All internet use | `GetIfTable2` | `/sys/class/net` | `sysinfo`, adapters called `en...` |
+| Each app's part | Windows' own count for each process, or an estimate | `tcp_info` of each connection | `/usr/bin/nettop` |
 
-## How each app's internet use is estimated
+Only real network cards are counted, so a VPN or virtual machine isn't counted twice. Cards that share one hardware address are counted once, because cloud machines list the same card twice. If a card disappears and comes back, its old total isn't mistaken for new traffic.
 
-Windows only gives exact numbers for each app to programs running as administrator. A music toy should not ask for that, so the app works it out:
+## Each app on Windows
 
-1. `processes_online` in `connections.rs` lists the processes with an open internet connection. Connections inside the PC are left out.
-2. `processes` in `system.rs` asks Windows how many "other" bytes each process has moved. Windows counts network sends and receives there.
-3. `share_traffic` in `activity.rs` splits the exact total between those processes in the same proportion.
+Windows 11 keeps a count of network bytes for each process, among its energy figures. The app reads it with `NtQueryInformationProcess` and class 76 (`network_bytes_of` in `system.rs`). Microsoft doesn't document this class, so a future update could change it.
 
-The total is always right. The split can be off when an app does a lot of other device work while it is online, or when a local network copy is running. Reading and writing files is counted elsewhere, so it does not disturb the split.
+Some versions, such as Windows Server, always answer zero. Until the app has seen one count above zero, it uses an estimate:
 
-Processes of one app are added together by name. The name is the description inside the program file, such as "Google Chrome", or the file name when there is none. Windows services are shown together as "Windows".
+1. `processes_online` in `connections.rs` lists the processes with an open internet connection.
+2. `processes` in `system.rs` asks how many "other" operations each process has made. Sending and receiving count there.
+3. `share_traffic` in `activity.rs` splits the exact total in the same proportion.
 
-The layout of the process list (`ProcessRow`) is checked when the code is compiled, and it is only right for 64-bit Windows.
+The total stays right, but the split can be off when an app talks to other devices a lot while it is online.
 
-## On other systems
+The name is the description inside the program file, such as "Google Chrome", or the file name when there is none. Windows' own services are shown together as "Windows". Two struct layouts (`ProcessRow` and the energy figures) are only right for 64-bit Windows.
 
-There is no meter for Linux or macOS yet. There, `src/rehearsal.rs` plays a made-up minute instead, so the look and sound can be worked on anywhere.
+## Each app on Linux
+
+`sockets.rs` asks the kernel for every open TCP connection and its byte counts. `linux.rs` finds the process that owns each one in `/proc`. Two things can't be matched to an app without administrator rights: programs of other users, and traffic that isn't TCP, such as some video calls and browsers using QUIC.
+
+## Each app on macOS
+
+`nettop` comes with macOS and prints a line for each process every second. It holds its output back when it writes to a pipe, so `macos.rs` gives it a small terminal of its own to write to. Programs that belong to the system are shown together as "System".
+
+## What nobody claims
+
+When more than 40% of the traffic can't be matched to an app, the rest is shown as "Windows" or "System" (`traffic.rs`). Speeds are averaged over 2.4 seconds, so a new app can take a moment to reach its full loudness.
+
+## How this was checked
+
+`.github/listen.sh` runs on GitHub's machines after each push. It downloads a file at a fixed 6 MB/s and prints what the meter saw. `curl` shows up by name at about that speed on Windows Server, Windows 11, Ubuntu and macOS.

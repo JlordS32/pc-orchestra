@@ -23,3 +23,14 @@ Both use the made-up minute in `src/rehearsal.rs`, so they never show what is ru
 The two numbers are the seconds to start and stop at. A name ending in `.png` saves only the last moment.
 
 The film tool also takes a style number from 0 to 3, then `bar`, `help`, `card <seat or drums>`, `say "a message"` and `size 800x1200` to try another window shape.
+
+## GitHub's machines
+
+- `build.yml` runs after every push. It tests and builds on Windows Server, Windows 11 on ARM, Ubuntu and macOS, then prints what the meter saw during a download, see [Measuring](measuring.md).
+- `release.yml` builds and packs the downloads for all systems. Started by hand, it only keeps the packages as build results. Started by a version tag, it also publishes a release.
+
+## Release a version
+
+1. Raise `version` in `Cargo.toml`, run `cargo build`, and update `docs/changelog.md` and `docs/release-notes.md`.
+2. Push `main` and wait for the build to pass.
+3. Push a tag with the same number, such as `v1.0.1`. The release is refused if the numbers differ.
