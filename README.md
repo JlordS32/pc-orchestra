@@ -18,10 +18,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/pictures/band.webp" alt="The band playing through all four styles" width="900">
+  <img src="docs/pictures/band.webp" alt="PC Orchestra, a musical system monitor, with its animated band playing through all four styles" width="900">
 </p>
 
-PC Orchestra turns what your computer is doing into a live band. Leave it open while you work: a download brings in a new player, a heavy job speeds up the drums, and a quiet PC dozes.
+PC Orchestra is a free, open source system monitor you can hear. It turns your processor, memory, disk and internet use into live music, played by an animated band. Leave it open while you work: a download brings in a new player, a heavy job speeds up the drums, and a quiet PC dozes.
 
 | Who plays | What moves them |
 | --- | --- |
